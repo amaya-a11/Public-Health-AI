@@ -8,6 +8,8 @@ import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pymongo.errors import PyMongoError
 
 from app.core.config import get_settings
 from app.db.mongodb import connect_to_mongo, close_mongo_connection
@@ -51,6 +53,14 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+@app.exception_handler(PyMongoError)
+async def database_unavailable(request, exc):
+    """Database unreachable (e.g. network or Atlas IP access list): a clear 503, not a 500 crash."""
+    logger.error("Database error on %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    return JSONResponse(status_code=503, content={
+        "detail": "The database is temporarily unreachable. Please try again in a moment."})
+
 
 @app.middleware("http")
 async def security_headers(request, call_next):
