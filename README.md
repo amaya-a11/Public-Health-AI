@@ -294,9 +294,9 @@ Group of three. Each member owns one technical area, one Responsible AI topic, o
 
 | Member | Student ID | Technical area | Responsible AI | Commercialisation | Deliverable |
 |---|---|---|---|---|---|
-| **R.A.N.K. Ranasinghe** | IT23780088 | Multi-agent system: the five agents, the **phai-agent/1.0** protocol, orchestration and agentic routing, LLM prompting | Safety: blocking diagnosis and dosing, dose removal, grounding checks | Deployment plan | Gen AI video |
-| **K.M.H.S. Bandara** | IT23792418 | NLP and information retrieval: ingestion, **hybrid BM25 + vector search**, NER, intent classification, spelling correction | Fairness evaluation and fixes | Target market and value | Final report |
-| **R.M.S.A. Senevirathna** | IT23848252 | Platform and security: FastAPI API, authentication and roles, encryption, rate limiting, React user and admin interfaces | Privacy and transparency | Pricing model and cost measurement | GitHub repository and README |
+| **R.M.S.A. Senevirathna** | IT23848252 | **Information retrieval and RAG:** document ingestion, chunking, Gemini embeddings, vector store, **hybrid BM25 + vector search** with RRF ranking, evidence-gap check and query reformulation, grounded answers with citations; lead developer and system integration | Transparency and explainability (citations, sources, grounding) | Pricing model and cost measurement | GitHub repository, README and integration |
+| **R.A.N.K. Ranasinghe** | IT23780088 | **Multi-agent system:** the five agents, the **phai-agent/1.0** protocol, orchestration and agentic routing, Safety agent | Safety: blocking diagnosis and dosing, dose removal | Deployment plan | Gen AI video |
+| **K.M.H.S. Bandara** | IT23792418 | **NLP, security and data protection:** NER, intent classification, spelling correction, PII redaction, authentication and roles, encryption, rate limiting | Fairness and privacy | Target market and value | Final report |
 
 ---
 
