@@ -39,7 +39,7 @@ export default function SafetyAlerts({ report = {}, analysis = {} }) {
               safeReport?.citation_validation_passed !== false ? "good" : "warn"
             }`}
           >
-            {safeReport?.citation_validation_passed !== false ? "✅ 100% Grounded" : "⚠️ Check Citations"}
+            {safeReport?.citation_validation_passed !== false ? "✅ Grounded in cited sources" : "⚠️ Check Citations"}
           </span>
         </div>
 
