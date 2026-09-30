@@ -3,10 +3,13 @@ Knowledge Base Catalog & PDF Ingestion API Endpoint (Admin Restricted).
 """
 
 import logging
+from collections import Counter
 from typing import List, Optional
 from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, status, Query
-from app.core.security import require_admin, require_user
-from app.services.ingestion_service import IngestionService
+from pydantic import BaseModel, field_validator
+from app.core.security import require_admin
+from app.core.protection import rate_limit, validate_pdf
+from app.services.ingestion_service import IngestionService, DuplicateDocumentError, EmbeddingQuotaError
 from app.db.mongodb import get_database
 from app.db.chromadb import get_chroma_collection
 
@@ -21,25 +24,19 @@ async def upload_pdf(
     source: Optional[str] = Form(None),
     topic: Optional[str] = Form(None),
     year: Optional[str] = Form(None),
-    current_user: dict = Depends(require_user)
+    current_user: dict = Depends(require_admin)
 ):
-    """Upload and index PDF public health document into ChromaDB and MongoDB."""
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only PDF (.pdf) document files are supported."
-        )
-
+    """Upload and index PDF public health document into ChromaDB and MongoDB (Admin restricted)."""
+    rate_limit("upload", limit=10, window_seconds=3600, key=current_user.get("username", ""))
     content = await file.read()
-    if not content:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Uploaded file is empty."
-        )
+    filename = validate_pdf(file.filename, content)
+
+    # Topic is free text in the upload form: tidy spacing so "  chikungunya " is stored cleanly
+    topic = " ".join(topic.split())[:60] if topic else None
 
     try:
         result = await IngestionService.process_and_ingest_pdf(
-            filename=file.filename,
+            filename=filename,
             file_bytes=content,
             uploaded_by=current_user.get("username", "admin"),
             title=title,
@@ -49,9 +46,14 @@ async def upload_pdf(
         )
         return {
             "status": "success",
-            "message": f"Successfully ingested '{file.filename}' into vector store and catalog.",
+            "message": f"Successfully ingested '{filename}' into vector store and catalog.",
             "document": result
         }
+    except DuplicateDocumentError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    except EmbeddingQuotaError as e:
+        logger.warning("Upload of %s paused by embedding quota: %d/%d chunks saved", file.filename, e.done, e.total)
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(e))
     except Exception as e:
         logger.error("Document ingestion failed: %s", str(e), exc_info=True)
         raise HTTPException(
@@ -61,7 +63,7 @@ async def upload_pdf(
 
 
 @router.get("/documents")
-async def list_documents(limit: int = Query(default=100, ge=1, le=500)):
+async def list_documents(limit: int = Query(default=100, ge=1, le=500), current_user: dict = Depends(require_admin)):
     """List catalog of ingested public health documents."""
     docs = []
     try:
@@ -73,84 +75,43 @@ async def list_documents(limit: int = Query(default=100, ge=1, le=500)):
         logger.warning("Failed to query MongoDB documents collection: %s", str(err))
         docs = []
 
-    # If MongoDB is empty or unpopulated, inspect ChromaDB collection for indexed files
+    # MongoDB unavailable or empty: list what is actually in the vector store (no invented values;
+    # size and upload details are unknown there, so they are left empty)
     if not docs:
         try:
             col = get_chroma_collection("public_health_rag")
-            stored = col.get(limit=200)
             seen_docs = {}
-            if stored and stored.get("metadatas"):
-                for m in stored["metadatas"]:
-                    if m and "doc_id" in m and m["doc_id"] not in seen_docs:
-                        seen_docs[m["doc_id"]] = {
-                            "doc_id": m.get("doc_id"),
-                            "filename": m.get("filename", "Indexed_Document.pdf"),
-                            "file_size": 240000,
-                            "page_count": m.get("page_number", 1),
-                            "chunk_count": 1,
-                            "uploaded_by": "System Administrator",
-                            "uploaded_at": "2026-09-01T10:00:00Z",
-                            "status": "PROCESSED"
-                        }
-                    elif m and "doc_id" in m and m["doc_id"] in seen_docs:
-                        seen_docs[m["doc_id"]]["chunk_count"] += 1
-                        if m.get("page_number", 1) > seen_docs[m["doc_id"]]["page_count"]:
-                            seen_docs[m["doc_id"]]["page_count"] = m.get("page_number")
-                if seen_docs:
-                    docs = list(seen_docs.values())
+            for m in col.get(limit=col.count() or 1).get("metadatas") or []:
+                if not m or "doc_id" not in m:
+                    continue
+                d = seen_docs.setdefault(m["doc_id"], {
+                    "doc_id": m["doc_id"], "filename": m.get("filename", ""), "title": m.get("title", ""),
+                    "source": m.get("source", ""), "disease": m.get("disease", ""), "file_size": None,
+                    "page_count": 0, "chunk_count": 0, "uploaded_by": None, "uploaded_at": None,
+                    "status": "PROCESSED"})
+                d["chunk_count"] += 1
+                d["page_count"] = max(d["page_count"], m.get("page_number", 1) or 1)
+            docs = list(seen_docs.values())
         except Exception as chroma_err:
-            logger.warning("Chroma catalog lookup note: %s", str(chroma_err))
+            logger.warning("Vector store catalog lookup failed: %s", str(chroma_err))
 
-    # Standard public health catalog baseline if no documents have been uploaded yet
-    if not docs:
-        docs = [
-            {
-                "doc_id": "doc_who_dengue_2024",
-                "filename": "WHO_Dengue_Guidelines_2024.pdf",
-                "file_size": 245000,
-                "page_count": 14,
-                "chunk_count": 28,
-                "uploaded_by": "admin",
-                "uploaded_at": "2026-08-15T09:00:00Z",
-                "status": "PROCESSED"
-            },
-            {
-                "doc_id": "doc_who_malaria_2023",
-                "filename": "WHO_Malaria_Vector_Control_Guidelines.pdf",
-                "file_size": 312000,
-                "page_count": 18,
-                "chunk_count": 36,
-                "uploaded_by": "admin",
-                "uploaded_at": "2026-08-15T09:30:00Z",
-                "status": "PROCESSED"
-            },
-            {
-                "doc_id": "doc_cdc_respiratory_2024",
-                "filename": "CDC_Seasonal_Respiratory_Prevention.pdf",
-                "file_size": 189000,
-                "page_count": 10,
-                "chunk_count": 20,
-                "uploaded_by": "admin",
-                "uploaded_at": "2026-08-20T11:15:00Z",
-                "status": "PROCESSED"
-            },
-            {
-                "doc_id": "doc_who_tb_2024",
-                "filename": "WHO_Global_Tuberculosis_Report.pdf",
-                "file_size": 420000,
-                "page_count": 22,
-                "chunk_count": 44,
-                "uploaded_by": "admin",
-                "uploaded_at": "2026-08-22T14:20:00Z",
-                "status": "PROCESSED"
-            }
-        ]
+    # The catalog must match what can actually be searched: a document whose chunks are missing from
+    # the vector store (e.g. lost in a rebuild) is marked NOT_INDEXED instead of claiming PROCESSED
+    try:
+        col = get_chroma_collection("public_health_rag")
+        indexed = Counter((m or {}).get("doc_id") for m in col.get(limit=col.count() or 1).get("metadatas") or [])
+        for d in docs:
+            d["indexed_chunks"] = indexed.get(d.get("doc_id"), 0)
+            if not d["indexed_chunks"]:
+                d["status"] = "NOT_INDEXED"
+    except Exception as chroma_err:
+        logger.warning("Vector store index check failed: %s", str(chroma_err))
 
     return {"documents": docs}
 
 
 @router.get("/documents/{doc_id}")
-async def get_document(doc_id: str):
+async def get_document(doc_id: str, current_user: dict = Depends(require_admin)):
     """Retrieve specific document metadata by ID."""
     doc = None
     try:
@@ -161,7 +122,7 @@ async def get_document(doc_id: str):
         logger.warning("Error fetching document %s from DB: %s", doc_id, str(err))
 
     if not doc:
-        catalog = (await list_documents())["documents"]
+        catalog = (await list_documents(current_user=current_user))["documents"]
         for d in catalog:
             if d.get("doc_id") == doc_id:
                 return {"document": d}
@@ -173,6 +134,64 @@ async def get_document(doc_id: str):
     return {"document": doc}
 
 
+class DocumentUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    source: Optional[str] = None
+    topic: Optional[str] = None
+    year: Optional[str] = None
+
+    @field_validator("title", "source", "topic", "year", mode="before")
+    @classmethod
+    def strip_blank(cls, v):
+        if v is None:
+            return None
+        v = str(v).strip()
+        return v or None
+
+
+@router.patch("/documents/{doc_id}")
+async def update_document(
+    doc_id: str,
+    payload: DocumentUpdateRequest,
+    admin_user: dict = Depends(require_admin)
+):
+    """Edit a document's title/source/topic/year in the catalog and on every vector chunk (Admin restricted).
+    Only metadata changes, so no re-embedding (and no Gemini quota) is needed."""
+    changes = payload.model_dump(exclude_none=True)
+    if not changes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nothing to update.")
+    if "year" in changes and not (changes["year"].isdigit() and len(changes["year"]) == 4):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Year must be a 4-digit number.")
+    if "topic" in changes:
+        changes["disease"] = changes["topic"]  # retrieval and the catalog read either field
+
+    try:
+        col = get_chroma_collection("public_health_rag")
+        stored = col.get(where={"doc_id": doc_id}, limit=1_000_000)
+        chunk_ids = stored["ids"]
+        if chunk_ids:
+            col.update(ids=chunk_ids, metadatas=[{**m, **changes} for m in stored["metadatas"]])
+
+        catalog_matched = 0
+        db = await get_database()
+        if db is not None:
+            catalog_matched = (await db.documents.update_many({"doc_id": doc_id}, {"$set": changes})).matched_count
+
+        if not catalog_matched and not chunk_ids:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Document '{doc_id}' not found.")
+
+        logger.info("Admin %s edited document %s: %s", admin_user.get("username"), doc_id, changes)
+        return {"status": "success", "doc_id": doc_id, "updated": changes, "chunks_updated": len(chunk_ids)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Failed to update document %s: %s", doc_id, str(e))
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to update document: {str(e)}"
+        )
+
+
 @router.delete("/documents/{doc_id}")
 async def delete_document(
     doc_id: str,
@@ -180,18 +199,28 @@ async def delete_document(
 ):
     """Delete document from MongoDB and vector index (Admin restricted)."""
     try:
+        catalog_deleted = 0
         db = await get_database()
         if db is not None:
-            await db.documents.delete_one({"doc_id": doc_id})
+            catalog_deleted = (await db.documents.delete_many({"doc_id": doc_id})).deleted_count
 
-        # Remove chunks from vector collection
+        # Remove chunks from vector collection so the document no longer appears in answers
         col = get_chroma_collection("public_health_rag")
-        col.delete(where={"doc_id": doc_id})
+        chunk_ids = col.get(where={"doc_id": doc_id}, limit=1_000_000)["ids"]
+        if chunk_ids:
+            col.delete(ids=chunk_ids)
 
+        if not catalog_deleted and not chunk_ids:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Document '{doc_id}' not found.")
+
+        logger.info("Admin %s deleted document %s (%d chunks)", admin_user.get("username"), doc_id, len(chunk_ids))
         return {
             "status": "success",
-            "message": f"Document '{doc_id}' deleted from catalog and vector store."
+            "message": f"Document '{doc_id}' deleted from catalog and vector store.",
+            "chunks_removed": len(chunk_ids),
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Failed to delete document %s: %s", doc_id, str(e))
         raise HTTPException(
