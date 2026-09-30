@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import FormattedAnswer from "../components/FormattedAnswer.jsx";
 import EvidenceDrawer from "../components/EvidenceDrawer.jsx";
 import PipelineVisualizer from "../components/PipelineVisualizer.jsx";
 import SafetyAlerts from "../components/SafetyAlerts.jsx";
@@ -62,36 +63,6 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const renderFormattedAnswer = (text) => {
-    if (!text) return null;
-
-    // Highlight citation tags like [Doc: Title, Page: 1]
-    const citationRegex = /\[Doc:\s*([^,\]]+),\s*Page:\s*(\d+)\]/g;
-    const parts = [];
-    let lastIndex = 0;
-    let match;
-
-    while ((match = citationRegex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        parts.push(text.substring(lastIndex, match.index));
-      }
-      const title = match[1];
-      const page = match[2];
-      parts.push(
-        <span key={match.index} className="inline-citation-badge" title={`Source Document: ${title}`}>
-          🔖 {title} (p. {page})
-        </span>
-      );
-      lastIndex = citationRegex.lastIndex;
-    }
-
-    if (lastIndex < text.length) {
-      parts.push(text.substring(lastIndex));
-    }
-
-    return parts;
   };
 
   return (
@@ -211,7 +182,7 @@ export default function Dashboard() {
                     <div className="response-body">
                       {result.response?.answer ? (
                         <div className="formatted-text">
-                          {renderFormattedAnswer(result.response.answer)}
+                          <FormattedAnswer text={result.response.answer} citations={result.response.citations || []} />
                         </div>
                       ) : (
                         <p className="no-ans-text">{result.message || "No answer generated."}</p>
@@ -224,11 +195,11 @@ export default function Dashboard() {
                         <div className="citations-grid">
                           {result.response.citations.map((c, i) => (
                             <div key={i} className="citation-item">
-                              <span className="cite-num">[{i + 1}]</span>
+                              <span className="cite-num">[{c.ref ?? i + 1}]</span>
                               <div className="cite-details">
                                 <span className="cite-title">{c.doc_title}</span>
                                 <span className="cite-meta">
-                                  {c.source} | Page {c.page || 1}
+                                  {c.source} | Page {c.page ?? c.page_number ?? "n/a"}
                                 </span>
                               </div>
                             </div>

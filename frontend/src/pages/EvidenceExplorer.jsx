@@ -1,302 +1,168 @@
 import React, { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Search, Filter, BookOpen, ExternalLink, FileText, Sparkles, SlidersHorizontal } from "lucide-react";
-import api from "../services/api.js";
+import { Search, BookOpen, FileText, SlidersHorizontal, Sparkles, KeyRound } from "lucide-react";
+import { browseEvidence, searchEvidence, errorMessage } from "../services/api.js";
+
+const PAGE_SIZE = 20;
+const selectStyle = {
+  background: "var(--bg-input)",
+  border: "1px solid var(--border-color)",
+  color: "var(--text-main)",
+  borderRadius: "var(--radius-sm)",
+  padding: "0.5rem 0.75rem",
+  fontSize: "0.82rem",
+  outline: "none",
+  maxWidth: "260px",
+};
 
 export default function EvidenceExplorer() {
   const [searchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState(searchParams.get("q") || "");
-  const [selectedSource, setSelectedSource] = useState("ALL");
-  const [selectedTopic, setSelectedTopic] = useState("ALL");
-  const [sortBy, setSortBy] = useState("similarity");
+  const [mode, setMode] = useState("keyword"); // keyword = BM25 (no quota) | hybrid = the Retrieval agent's search
+  const [docId, setDocId] = useState("");
+  const [source, setSource] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [result, setResult] = useState({ chunks: [], total: 0 });
+  const [documents, setDocuments] = useState([]);
+  const [sources, setSources] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [evidenceItems, setEvidenceItems] = useState([]);
-  const [filteredItems, setFilteredItems] = useState([]);
+  const [error, setError] = useState("");
 
-  // Fetch vector store status / sample retrieved evidence chunks
-  useEffect(() => {
-    fetchEvidence();
-  }, []);
-
-  const fetchEvidence = async () => {
+  const run = async (nextOffset = 0) => {
     setLoading(true);
+    setError("");
     try {
-      // Execute retrieval status or fallback mock query to load sample indexed chunks
-      const resp = await api.get("/api/retrieval/status").catch(() => null);
-      
-      // Sample initial evidence pool from indexed documents
-      const sampleChunks = [
-        {
-          id: "chunk_01",
-          title: "WHO Guidelines for Dengue Diagnosis, Treatment, Prevention and Control",
-          source: "WHO",
-          year: "2024",
-          topic: "Dengue",
-          page: 14,
-          text: "Dengue is a mosquito-borne viral infection causing flu-like illness. High fever (40°C/104°F) accompanied by severe headache, pain behind the eyes, muscle and joint pains, nausea, vomiting, and swollen glands are classic symptoms.",
-          score: 0.94,
-          url: "https://www.who.int/publications/i/item/9789241547871",
-        },
-        {
-          id: "chunk_02",
-          title: "WHO Guidelines for Dengue Diagnosis, Treatment, Prevention and Control",
-          source: "WHO",
-          year: "2024",
-          topic: "Dengue",
-          page: 38,
-          text: "Vector control measures include managing mosquito breeding habitats, clearing standing water around dwellings, using insecticide-treated mosquito nets, and application of larvicides in water storage containers.",
-          score: 0.91,
-          url: "https://www.who.int/publications/i/item/9789241547871",
-        },
-        {
-          id: "chunk_03",
-          title: "WHO Guidelines for Malaria Vector Control & Elimination",
-          source: "WHO",
-          year: "2023",
-          topic: "Malaria",
-          page: 22,
-          text: "Malaria is transmitted to humans through the bites of infected female Anopheles mosquitoes. Symptoms include fever, chills, fatigue, and headache, usually appearing 10–15 days after infection.",
-          score: 0.89,
-          url: "https://www.who.int/publications/i/item/9789241550208",
-        },
-        {
-          id: "chunk_04",
-          title: "CDC Influenza Surveillance and Vector Prevention Protocols",
-          source: "CDC",
-          year: "2024",
-          topic: "Influenza",
-          page: 5,
-          text: "Annual influenza vaccination is recommended for all individuals aged 6 months and older. Infection control measures include frequent hand washing, respiratory etiquette, and isolation of symptomatic individuals.",
-          score: 0.85,
-          url: "https://www.cdc.gov/flu/index.htm",
-        },
-        {
-          id: "chunk_05",
-          title: "Global Tuberculosis Report — Diagnostic & Prevention Guidelines",
-          source: "Government",
-          year: "2024",
-          topic: "Tuberculosis",
-          page: 42,
-          text: "Tuberculosis (TB) is caused by Mycobacterium tuberculosis bacteria that most often affect the lungs. TB is spread through the air when people with lung TB cough, sneeze, or spit.",
-          score: 0.82,
-          url: "https://www.who.int/teams/global-tuberculosis-programme",
-        },
-        {
-          id: "chunk_06",
-          title: "Public Health Preparedness for Epidemic Respiratory Outbreaks",
-          source: "CDC",
-          year: "2025",
-          topic: "COVID-19",
-          page: 12,
-          text: "Community health interventions during epidemic respiratory outbreaks emphasize early case identification, contact tracing, personal protective equipment usage, and well-ventilated indoor spaces.",
-          score: 0.78,
-          url: "https://www.cdc.gov/coronavirus",
-        },
-      ];
-
-      setEvidenceItems(sampleChunks);
+      if (mode === "hybrid" && searchTerm.trim()) {
+        const data = await searchEvidence(searchTerm.trim(), 10);
+        const chunks = data.evidence
+          .map((e) => ({ id: e.id, text: e.text, score: e.similarity_score, ...e.metadata }))
+          .filter((c) => (!docId || c.doc_id === docId) && (!source || c.source === source));
+        setResult({ chunks, total: chunks.length });
+      } else {
+        const data = await browseEvidence({ q: searchTerm.trim(), docId, source, limit: PAGE_SIZE, offset: nextOffset });
+        setResult(data);
+        setDocuments(data.documents || []);
+        setSources(data.sources || []);
+      }
+      setOffset(nextOffset);
     } catch (err) {
-      console.error(err);
+      setError(errorMessage(err, "Search failed."));
     } finally {
       setLoading(false);
     }
   };
 
-  // Filter & Sort Logic
+  // Load the filters and the first page; re-run when a filter changes
   useEffect(() => {
-    let result = [...evidenceItems];
+    run(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId, source, mode]);
 
-    if (searchTerm.trim()) {
-      const term = searchTerm.toLowerCase();
-      result = result.filter(
-        (item) =>
-          item.title.toLowerCase().includes(term) ||
-          item.text.toLowerCase().includes(term) ||
-          item.topic.toLowerCase().includes(term)
-      );
-    }
+  const onSubmit = (e) => {
+    e.preventDefault();
+    run(0);
+  };
 
-    if (selectedSource !== "ALL") {
-      result = result.filter((item) => item.source.toUpperCase() === selectedSource);
-    }
-
-    if (selectedTopic !== "ALL") {
-      result = result.filter((item) => item.topic.toUpperCase() === selectedTopic.toUpperCase());
-    }
-
-    if (sortBy === "similarity") {
-      result.sort((a, b) => b.score - a.score);
-    } else if (sortBy === "page") {
-      result.sort((a, b) => a.page - b.page);
-    }
-
-    setFilteredItems(result);
-  }, [searchTerm, selectedSource, selectedTopic, sortBy, evidenceItems]);
+  const scoreLabel = (c) => {
+    if (c.score === null || c.score === undefined) return null;
+    return mode === "hybrid" ? `${Math.round(c.score * 100)}% similarity` : `BM25 ${c.score.toFixed(2)}`;
+  };
 
   return (
     <div style={{ maxWidth: "1250px", margin: "0 auto" }}>
-      {/* Header */}
       <div style={{ marginBottom: "1.5rem" }}>
         <div className="badge badge-primary" style={{ marginBottom: "0.5rem" }}>
           <BookOpen size={14} style={{ marginRight: "0.3rem" }} /> Information Retrieval Component
         </div>
         <h1 style={{ fontSize: "1.8rem", fontWeight: 800 }}>Evidence Explorer</h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-          Search, filter, and inspect vector-indexed evidence chunks retrieved from WHO and CDC knowledge bases.
+          Search and browse the passages actually indexed from the knowledge-base documents: the same evidence the Retrieval agent gives the AI.
         </p>
       </div>
 
-      {/* Search & Filter Toolbar */}
-      <div className="card" style={{ marginBottom: "1.5rem", background: "var(--bg-surface)" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto", gap: "1rem", alignItems: "center" }}>
-          {/* Search Box */}
-          <div style={{ position: "relative" }}>
+      <form onSubmit={onSubmit} className="card" style={{ marginBottom: "1.5rem", background: "var(--bg-surface)" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
+          <div style={{ position: "relative", flex: "1 1 280px" }}>
             <Search size={16} style={{ position: "absolute", left: "0.85rem", top: "50%", transform: "translateY(-50%)", color: "var(--text-dim)" }} />
             <input
               type="text"
-              placeholder="Search evidence chunks, text, or disease keywords..."
+              placeholder={mode === "hybrid" ? "Ask a question, e.g. Can pregnant women get the dengue vaccine?" : "Keywords, e.g. dengue warning signs (empty = browse)"}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                width: "100%",
-                background: "var(--bg-input)",
-                border: "1px solid var(--border-color)",
-                borderRadius: "var(--radius-md)",
-                padding: "0.6rem 1rem 0.6rem 2.4rem",
-                fontSize: "0.88rem",
-                color: "var(--text-main)",
-                outline: "none",
-              }}
+              style={{ width: "100%", background: "var(--bg-input)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-md)", padding: "0.6rem 1rem 0.6rem 2.4rem", fontSize: "0.88rem", color: "var(--text-main)", outline: "none" }}
             />
           </div>
-
-          {/* Source Filter */}
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Source:</span>
-            <select
-              value={selectedSource}
-              onChange={(e) => setSelectedSource(e.target.value)}
-              style={{
-                background: "var(--bg-input)",
-                border: "1px solid var(--border-color)",
-                color: "var(--text-main)",
-                borderRadius: "var(--radius-sm)",
-                padding: "0.5rem 0.75rem",
-                fontSize: "0.82rem",
-                outline: "none",
-              }}
-            >
-              <option value="ALL">All Sources</option>
-              <option value="WHO">WHO</option>
-              <option value="CDC">CDC</option>
-              <option value="GOVERNMENT">Government</option>
-            </select>
-          </div>
-
-          {/* Topic Filter */}
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>Disease:</span>
-            <select
-              value={selectedTopic}
-              onChange={(e) => setSelectedTopic(e.target.value)}
-              style={{
-                background: "var(--bg-input)",
-                border: "1px solid var(--border-color)",
-                color: "var(--text-main)",
-                borderRadius: "var(--radius-sm)",
-                padding: "0.5rem 0.75rem",
-                fontSize: "0.82rem",
-                outline: "none",
-              }}
-            >
-              <option value="ALL">All Diseases</option>
-              <option value="DENGUE">Dengue</option>
-              <option value="MALARIA">Malaria</option>
-              <option value="TUBERCULOSIS">Tuberculosis</option>
-              <option value="INFLUENZA">Influenza</option>
-              <option value="COVID-19">COVID-19</option>
-            </select>
-          </div>
-
-          {/* Sort Option */}
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <SlidersHorizontal size={15} style={{ color: "var(--text-dim)" }} />
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              style={{
-                background: "var(--bg-input)",
-                border: "1px solid var(--border-color)",
-                color: "var(--text-main)",
-                borderRadius: "var(--radius-sm)",
-                padding: "0.5rem 0.75rem",
-                fontSize: "0.82rem",
-                outline: "none",
-              }}
-            >
-              <option value="similarity">Sort: Highest Relevance</option>
-              <option value="page">Sort: Page Number</option>
-            </select>
-          </div>
+          <select value={mode} onChange={(e) => setMode(e.target.value)} style={selectStyle} title="Search method">
+            <option value="keyword">Keyword search (BM25)</option>
+            <option value="hybrid">Hybrid search (BM25 + vectors)</option>
+          </select>
+          <select value={docId} onChange={(e) => setDocId(e.target.value)} style={selectStyle}>
+            <option value="">All documents ({documents.length})</option>
+            {documents.map((d) => (
+              <option key={d.doc_id} value={d.doc_id}>{d.title} ({d.chunks})</option>
+            ))}
+          </select>
+          <select value={source} onChange={(e) => setSource(e.target.value)} style={selectStyle}>
+            <option value="">All sources</option>
+            {sources.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
+            <SlidersHorizontal size={14} /> Search
+          </button>
         </div>
-      </div>
+        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.6rem", display: "flex", alignItems: "center", gap: "0.35rem" }}>
+          {mode === "hybrid" ? <Sparkles size={13} /> : <KeyRound size={13} />}
+          {mode === "hybrid"
+            ? "Hybrid: embeds your question with Gemini and combines vector similarity with keyword ranking (uses embedding quota)."
+            : "Keyword: BM25 ranking over all passages, no AI call. Leave empty to browse a document page by page."}
+        </div>
+      </form>
 
-      {/* Stats Summary Bar */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
+      {error && <div className="card" style={{ background: "rgba(239, 68, 68, 0.1)", color: "var(--text-danger)", marginBottom: "1rem" }}>{error}</div>}
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", fontSize: "0.85rem", color: "var(--text-muted)", flexWrap: "wrap", gap: "0.5rem" }}>
         <div>
-          Showing <strong>{filteredItems.length}</strong> indexed evidence chunk(s)
+          {loading ? "Searching..." : <>Showing <strong>{result.chunks.length ? offset + 1 : 0}–{offset + result.chunks.length}</strong> of <strong>{result.total.toLocaleString()}</strong> passage(s)</>}
         </div>
-        <div className="badge badge-success" style={{ textTransform: "none", fontSize: "0.78rem" }}>
-          Vector Store Status: Vector Index Active (TF-IDF / Cosine Similarity)
-        </div>
+        {mode === "keyword" && result.total > PAGE_SIZE && (
+          <div style={{ display: "flex", gap: "0.5rem" }}>
+            <button className="btn btn-secondary btn-sm" disabled={loading || offset === 0} onClick={() => run(Math.max(0, offset - PAGE_SIZE))}>Previous</button>
+            <button className="btn btn-secondary btn-sm" disabled={loading || offset + PAGE_SIZE >= result.total} onClick={() => run(offset + PAGE_SIZE)}>Next</button>
+          </div>
+        )}
       </div>
 
-      {/* Evidence Items Grid */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "1rem" }}>
-        {filteredItems.length > 0 ? (
-          filteredItems.map((item) => (
-            <div key={item.id} className="card card-interactive" style={{ background: "var(--bg-surface)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "0.75rem" }}>
+        {result.chunks.length > 0 ? (
+          result.chunks.map((item) => (
+            <div key={item.id} className="card" style={{ background: "var(--bg-surface)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", marginBottom: "0.75rem" }}>
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.25rem" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.25rem", flexWrap: "wrap" }}>
                     <span className="badge badge-primary">{item.source}</span>
-                    <span className="badge badge-info">{item.topic}</span>
-                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>Year: {item.year} | Page {item.page}</span>
+                    {item.disease && <span className="badge badge-info">{item.disease}</span>}
+                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>Page {item.page_number}</span>
                   </div>
-                  <h3 style={{ fontSize: "1.05rem", fontWeight: 700, color: "var(--text-main)" }}>{item.title}</h3>
+                  <h3 style={{ fontSize: "1.02rem", fontWeight: 700, color: "var(--text-main)" }}>{item.title}</h3>
                 </div>
-
-                {/* Similarity Score Indicator */}
-                <div style={{ textAlign: "right" }}>
-                  <div style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--secondary-glow)" }}>
-                    {(item.score * 100).toFixed(0)}% Relevance
-                  </div>
-                  <div style={{ width: "100px", height: "5px", background: "var(--bg-app)", borderRadius: "3px", overflow: "hidden", marginTop: "0.2rem" }}>
-                    <div style={{ width: `${item.score * 100}%`, height: "100%", background: "linear-gradient(90deg, #2563eb, #10b981)" }} />
-                  </div>
-                </div>
+                {scoreLabel(item) && (
+                  <div style={{ fontSize: "0.85rem", fontWeight: 800, color: "var(--secondary-glow)", whiteSpace: "nowrap" }}>{scoreLabel(item)}</div>
+                )}
               </div>
-
-              {/* Extracted Chunk Content */}
-              <div style={{ fontSize: "0.9rem", color: "var(--text-main)", lineHeight: 1.6, background: "var(--bg-app)", padding: "0.85rem 1rem", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", marginBottom: "0.75rem" }}>
-                "{item.text}"
+              <div style={{ fontSize: "0.9rem", color: "var(--text-main)", lineHeight: 1.6, background: "var(--bg-app)", padding: "0.85rem 1rem", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-color)", marginBottom: "0.5rem", whiteSpace: "pre-wrap" }}>
+                {item.text}
               </div>
-
-              {/* Footer Meta & Source Link */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                <span>Chunk ID: {item.id}</span>
-                <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontWeight: 600 }}>
-                  View Document Source <ExternalLink size={13} />
-                </a>
-              </div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Passage ID: {item.id}{item.filename ? ` · ${item.filename}` : ""}</div>
             </div>
           ))
         ) : (
-          <div className="card" style={{ textAlign: "center", padding: "3rem", background: "var(--bg-surface)" }}>
-            <FileText size={40} style={{ color: "var(--text-dim)", marginBottom: "1rem" }} />
-            <h3 style={{ fontSize: "1.1rem", fontWeight: 700, marginBottom: "0.5rem" }}>No matching evidence chunks found</h3>
-            <p style={{ color: "var(--text-muted)", fontSize: "0.88rem" }}>Try adjusting your search terms or filter options.</p>
-          </div>
+          !loading && (
+            <div className="card" style={{ textAlign: "center", padding: "3rem", background: "var(--bg-surface)" }}>
+              <FileText size={40} style={{ color: "var(--text-dim)", marginBottom: "1rem" }} />
+              <h3 style={{ fontSize: "1.1rem", fontWeight: 700, marginBottom: "0.5rem" }}>No matching passages</h3>
+              <p style={{ color: "var(--text-muted)", fontSize: "0.88rem" }}>Try other keywords or remove a filter.</p>
+            </div>
+          )
         )}
       </div>
     </div>

@@ -1,20 +1,24 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Bot,
   Search,
   BookOpen,
-  ShieldCheck,
   BarChart3,
   ArrowRight,
   Sparkles,
-  Activity,
-  CheckCircle2,
 } from "lucide-react";
-import { getCurrentUser } from "../services/api.js";
+import { getCurrentUser, getAnalyticsSummary, getEvaluationSummary } from "../services/api.js";
 
 export default function DashboardOverview() {
   const user = getCurrentUser();
+  const [stats, setStats] = useState(null);
+  const [evalSummary, setEvalSummary] = useState(null);
+
+  useEffect(() => {
+    getAnalyticsSummary().then(setStats).catch(() => {});
+    getEvaluationSummary().then((d) => setEvalSummary(d?.pipeline?.summary || null)).catch(() => {});
+  }, []);
 
   return (
     <div style={{ maxWidth: "1250px", margin: "0 auto" }}>
@@ -38,7 +42,7 @@ export default function DashboardOverview() {
               Welcome to PublicHealth-AI, {user ? user.username : "Researcher"}
             </h1>
             <p style={{ color: "var(--text-muted)", fontSize: "0.95rem", maxWidth: "700px" }}>
-              Query official WHO and CDC guidelines, explore vector-indexed evidence, and inspect multi-agent execution guardrails in real time.
+              Ask questions answered from official WHO, CDC and Ministry of Health documents, explore the indexed evidence, and see how the five agents reached each answer.
             </p>
           </div>
 
@@ -48,31 +52,24 @@ export default function DashboardOverview() {
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* KPI Cards: live usage (analytics) and measured quality (evaluation scripts) */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "1.25rem", marginBottom: "1.5rem" }}>
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700 }}>TOTAL QUERIES SERVED</div>
-          <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--text-main)", marginTop: "0.2rem" }}>1,428</div>
-          <div style={{ fontSize: "0.75rem", color: "var(--secondary-glow)", marginTop: "0.3rem" }}>↑ 100% evidence-grounded</div>
-        </div>
-
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700 }}>INDEXED EVIDENCE CHUNKS</div>
-          <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--secondary-glow)", marginTop: "0.2rem" }}>156</div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>WHO & CDC Guidelines</div>
-        </div>
-
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700 }}>EVIDENCE RETRIEVAL ACCURACY</div>
-          <div style={{ fontSize: "2rem", fontWeight: 800, color: "#60a5fa", marginTop: "0.2rem" }}>94.2%</div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>TF-IDF & Cosine Similarity</div>
-        </div>
-
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700 }}>RESPONSIBLE AI REFUSALS</div>
-          <div style={{ fontSize: "2rem", fontWeight: 800, color: "#fbbf24", marginTop: "0.2rem" }}>114</div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>High-risk dosage/diagnosis</div>
-        </div>
+        {[
+          { title: "QUESTIONS ASKED", value: stats?.total_questions?.toLocaleString(), color: "var(--text-main)",
+            sub: stats ? `${Math.round((stats.answered_rate || 0) * 100)}% answered with citations` : "From stored history" },
+          { title: "SEARCHABLE PASSAGES", value: stats?.knowledge_base?.chunks?.toLocaleString(), color: "var(--secondary-glow)",
+            sub: stats ? `${stats.knowledge_base.documents} WHO / CDC / Ministry of Health documents` : "Indexed knowledge base" },
+          { title: "EVALUATION: ANSWERED CORRECTLY", value: evalSummary ? `${evalSummary.answerable.passed}/${evalSummary.answerable.total}` : undefined,
+            color: "var(--text-primary)", sub: evalSummary ? `Facts grounded in sources: ${evalSummary.answerable.fact_grounding} · hybrid BM25 + vector search` : "Run evaluate_pipeline.py" },
+          { title: "BLOCKED BY SAFETY AGENT", value: stats?.blocked?.toLocaleString(), color: "var(--text-warning)",
+            sub: evalSummary ? `Evaluation: ${evalSummary.high_risk.passed}/${evalSummary.high_risk.total} unsafe requests blocked` : "Personal dosing / diagnosis requests" },
+        ].map((k) => (
+          <div key={k.title} className="card" style={{ background: "var(--bg-surface)" }}>
+            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700 }}>{k.title}</div>
+            <div style={{ fontSize: "2rem", fontWeight: 800, color: k.color, marginTop: "0.2rem" }}>{k.value ?? "–"}</div>
+            <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>{k.sub}</div>
+          </div>
+        ))}
       </div>
 
       {/* Quick Launch Cards */}
@@ -93,7 +90,7 @@ export default function DashboardOverview() {
             <Search size={28} color="var(--secondary-glow)" style={{ marginBottom: "0.75rem" }} />
             <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "var(--text-main)", marginBottom: "0.4rem" }}>Evidence Explorer</h3>
             <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
-              Search, filter, and inspect vector-indexed WHO/CDC chunks by disease, source, and similarity score.
+              Search the indexed passages by keyword or hybrid search, and filter by document and source.
             </p>
           </div>
         </Link>
@@ -113,7 +110,7 @@ export default function DashboardOverview() {
             <BarChart3 size={28} color="#fbbf24" style={{ marginBottom: "0.75rem" }} />
             <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "var(--text-main)", marginBottom: "0.4rem" }}>Web Analytics</h3>
             <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
-              Quantitative charts for disease topic query frequencies, intent distribution, and system latency.
+              Live charts of questions by disease, intent and outcome, response times and most-cited documents.
             </p>
           </div>
         </Link>
