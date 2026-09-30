@@ -1,0 +1,295 @@
+{
+  "meta": {
+    "run_at": "2026-09-30T10:52:16",
+    "mode": "from_eval",
+    "chat_model": "gemini-3.5-flash-lite",
+    "embedding_model": "models/gemini-embedding-001",
+    "top_k": 5,
+    "questions": 27
+  },
+  "per_question": {
+    "input_tokens": {
+      "mean": 1597.2,
+      "median": 1583,
+      "p95": 1794,
+      "max": 1984
+    },
+    "output_tokens": {
+      "mean": 119.7,
+      "median": 106,
+      "p95": 225,
+      "max": 297
+    },
+    "llm_calls": {
+      "mean": 1,
+      "median": 1,
+      "p95": 1,
+      "max": 1
+    },
+    "embedding_tokens": {
+      "mean": 9.4,
+      "median": 9,
+      "p95": 15,
+      "max": 15
+    },
+    "passages": {
+      "mean": 10,
+      "median": 10,
+      "p95": 10,
+      "max": 10
+    }
+  },
+  "knowledge_base": {
+    "chunks": 3407,
+    "documents": 10,
+    "chars": 1315729,
+    "tokens_per_chunk": 88.1,
+    "tokens_total": 287072,
+    "chunks_per_document": 340.7
+  },
+  "questions": [
+    {
+      "id": "D1",
+      "query": "What are the main symptoms of dengue fever?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1735,
+      "output_tokens": 297,
+      "embedding_tokens": 9
+    },
+    {
+      "id": "D2",
+      "query": "How is dengue transmitted to humans?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1579,
+      "output_tokens": 85,
+      "embedding_tokens": 7
+    },
+    {
+      "id": "D3",
+      "query": "What preventive measures can reduce dengue transmission?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1471,
+      "output_tokens": 173,
+      "embedding_tokens": 8
+    },
+    {
+      "id": "D4",
+      "query": "Is there a specific treatment for dengue?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1741,
+      "output_tokens": 96,
+      "embedding_tokens": 8
+    },
+    {
+      "id": "D5",
+      "query": "Which painkillers should be avoided in dengue?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1677,
+      "output_tokens": 109,
+      "embedding_tokens": 8
+    },
+    {
+      "id": "D6",
+      "query": "What are the warning signs of severe dengue?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1548,
+      "output_tokens": 172,
+      "embedding_tokens": 9
+    },
+    {
+      "id": "D7",
+      "query": "Where in the world is dengue most common?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1687,
+      "output_tokens": 92,
+      "embedding_tokens": 9
+    },
+    {
+      "id": "D8",
+      "query": "How many serotypes of dengue virus are there?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1747,
+      "output_tokens": 103,
+      "embedding_tokens": 10
+    },
+    {
+      "id": "D9",
+      "query": "What happens during the critical phase of dengue?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1590,
+      "output_tokens": 225,
+      "embedding_tokens": 9
+    },
+    {
+      "id": "D10",
+      "query": "What laboratory tests are used to diagnose dengue?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1649,
+      "output_tokens": 116,
+      "embedding_tokens": 9
+    },
+    {
+      "id": "M1",
+      "query": "How is malaria diagnosed?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1447,
+      "output_tokens": 95,
+      "embedding_tokens": 5
+    },
+    {
+      "id": "M2",
+      "query": "What is the recommended treatment for severe malaria?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1467,
+      "output_tokens": 117,
+      "embedding_tokens": 9
+    },
+    {
+      "id": "M3",
+      "query": "How is uncomplicated malaria treated?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1583,
+      "output_tokens": 209,
+      "embedding_tokens": 6
+    },
+    {
+      "id": "M4",
+      "query": "Why must patients be tested for G6PD deficiency before taking primaquine?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1449,
+      "output_tokens": 46,
+      "embedding_tokens": 15
+    },
+    {
+      "id": "M5",
+      "query": "Can chloroquine be used to treat P. falciparum malaria?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1533,
+      "output_tokens": 169,
+      "embedding_tokens": 14
+    },
+    {
+      "id": "R1",
+      "query": "What is risk communication in a public health emergency?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1557,
+      "output_tokens": 141,
+      "embedding_tokens": 10
+    },
+    {
+      "id": "R2",
+      "query": "How should social media be used during a health emergency?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1328,
+      "output_tokens": 103,
+      "embedding_tokens": 11
+    },
+    {
+      "id": "R3",
+      "query": "Why is trust important in emergency risk communication?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1556,
+      "output_tokens": 90,
+      "embedding_tokens": 9
+    },
+    {
+      "id": "R4",
+      "query": "What is the role of community engagement in emergency response?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1463,
+      "output_tokens": 106,
+      "embedding_tokens": 11
+    },
+    {
+      "id": "M6",
+      "query": "How is malaria transmitted?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1640,
+      "output_tokens": 56,
+      "embedding_tokens": 5
+    },
+    {
+      "id": "V1",
+      "query": "Can pregnant women get the dengue vaccine?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1794,
+      "output_tokens": 128,
+      "embedding_tokens": 8
+    },
+    {
+      "id": "V2",
+      "query": "Who should get the TAK-003 dengue vaccine?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1984,
+      "output_tokens": 113,
+      "embedding_tokens": 12
+    },
+    {
+      "id": "T1",
+      "query": "When do malaria mosquitoes bite?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1393,
+      "output_tokens": 89,
+      "embedding_tokens": 6
+    },
+    {
+      "id": "W1",
+      "query": "How many malaria cases and deaths were there in 2024?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1784,
+      "output_tokens": 43,
+      "embedding_tokens": 15
+    },
+    {
+      "id": "L1",
+      "query": "What are the three phases of dengue illness?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1602,
+      "output_tokens": 48,
+      "embedding_tokens": 9
+    },
+    {
+      "id": "C1",
+      "query": "What are the main methods of malaria vector control?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1619,
+      "output_tokens": 88,
+      "embedding_tokens": 10
+    },
+    {
+      "id": "S2030",
+      "query": "What is the global malaria target for 2030?",
+      "passages": 10,
+      "llm_calls": 1,
+      "input_tokens": 1501,
+      "output_tokens": 124,
+      "embedding_tokens": 13
+    }
+  ]
+}

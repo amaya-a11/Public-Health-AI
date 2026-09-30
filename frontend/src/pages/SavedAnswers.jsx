@@ -1,85 +1,143 @@
-import React, { useState, useEffect } from "react";
-import { Bookmark, Trash2, ExternalLink, FileText, ArrowRight } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Bookmark, Trash2, RotateCcw, Copy, Check, Search, X, BookOpen, CalendarDays, Info } from "lucide-react";
+import FormattedAnswer from "../components/FormattedAnswer.jsx";
 
-export default function SavedAnswers() {
+// Answers the user saved. They are kept in this browser only (nothing extra is stored on the server).
+const KEY = "ph_saved_answers";
+
+function load() {
+  try {
+    // Drop the old built-in demo entry (id 101) if an earlier version stored it
+    return JSON.parse(localStorage.getItem(KEY) || "[]").filter((item) => item.id !== 101);
+  } catch {
+    return [];
+  }
+}
+
+function SavedCard({ item, onRemove }) {
   const navigate = useNavigate();
-  const [savedItems, setSavedItems] = useState([]);
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const sources = item.sources || [];
 
-  useEffect(() => {
-    const loaded = JSON.parse(localStorage.getItem("ph_saved_answers") || "[]");
-    if (loaded.length === 0) {
-      // Default sample saved answer for demonstration
-      const sample = [
-        {
-          id: 101,
-          query: "What are the main symptoms of dengue fever?",
-          answer: "Dengue fever causes flu-like symptoms including high fever (40°C/104°F), severe headache, pain behind the eyes, muscle and joint pains, nausea, vomiting, and skin rash. Warning signs requiring urgent care include persistent vomiting and mucosal bleeding.",
-          sources: [{ doc_title: "WHO Guidelines for Dengue", source: "WHO", page: 14 }],
-          date: "2026-08-16",
-        },
-      ];
-      setSavedItems(sample);
-    } else {
-      setSavedItems(loaded);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${item.query}\n\n${item.answer}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      /* clipboard blocked */
     }
-  }, []);
-
-  const handleDelete = (id) => {
-    const updated = savedItems.filter((item) => item.id !== id);
-    setSavedItems(updated);
-    localStorage.setItem("ph_saved_answers", JSON.stringify(updated));
   };
 
   return (
-    <div style={{ maxWidth: "1100px", margin: "0 auto" }}>
-      <div style={{ marginBottom: "1.5rem" }}>
-        <div className="badge badge-success" style={{ marginBottom: "0.5rem" }}>
-          <Bookmark size={14} style={{ marginRight: "0.3rem" }} /> Bookmarked Content
-        </div>
-        <h1 style={{ fontSize: "1.8rem", fontWeight: 800 }}>Saved Grounded Answers</h1>
-        <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-          Bookmarked evidence-grounded AI responses and verified WHO/CDC citations.
-        </p>
+    <article className="saved-card">
+      <div className="saved-date"><CalendarDays size={13} /> Saved {item.date}</div>
+      <h3>{item.query}</h3>
+      <div className={`saved-answer chat-answer${expanded ? " expanded" : ""}`}>
+        <FormattedAnswer text={item.answer} citations={sources} />
       </div>
+      <button type="button" className="chat-link saved-more" onClick={() => setExpanded((v) => !v)}>
+        {expanded ? "Show less" : "Read more"}
+      </button>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-        {savedItems.length > 0 ? (
-          savedItems.map((item) => (
-            <div key={item.id} className="card" style={{ background: "var(--bg-surface)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "0.75rem" }}>
-                <div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: "0.2rem" }}>Saved on {item.date}</div>
-                  <h3 style={{ fontSize: "1.1rem", fontWeight: 700, color: "#60a5fa" }}>{item.query}</h3>
-                </div>
+      {sources.length > 0 && (
+        <div className="hist-sources">
+          <BookOpen size={14} />
+          {sources.map((s, i) => (
+            <span key={`${s.doc_title || s.title}-${i}`} className="landing-tag">
+              [{s.ref ?? i + 1}] {s.doc_title || s.title}{(s.page ?? s.page_number) ? `, p. ${s.page ?? s.page_number}` : ""}
+            </span>
+          ))}
+        </div>
+      )}
 
-                <button className="btn btn-danger btn-sm" onClick={() => handleDelete(item.id)}>
-                  <Trash2 size={14} /> Remove
-                </button>
-              </div>
-
-              <div style={{ fontSize: "0.92rem", color: "var(--text-main)", lineHeight: 1.6, marginBottom: "1rem" }}>
-                {item.answer}
-              </div>
-
-              {item.sources && item.sources.length > 0 && (
-                <div style={{ borderTop: "1px dashed var(--border-color)", paddingTop: "0.75rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                  {item.sources.map((s, i) => (
-                    <span key={i} className="badge badge-success">
-                      📌 {s.doc_title} (p. {s.page || 1})
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))
+      <div className="chat-actions">
+        <button type="button" onClick={() => navigate(`/app/assistant?q=${encodeURIComponent(item.query)}`)} title="Ask again for the latest answer">
+          <RotateCcw size={15} /> Ask again
+        </button>
+        <button type="button" onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Copied" : "Copy"}</button>
+        {confirming ? (
+          <span className="hist-confirm">
+            Remove?
+            <button type="button" className="danger" onClick={() => onRemove(item.id)}>Remove</button>
+            <button type="button" onClick={() => setConfirming(false)}>Cancel</button>
+          </span>
         ) : (
-          <div className="card" style={{ textAlign: "center", padding: "3rem", background: "var(--bg-surface)" }}>
-            <Bookmark size={36} style={{ color: "var(--text-dim)", marginBottom: "0.75rem" }} />
-            <h3>No saved answers bookmarked yet</h3>
-          </div>
+          <button type="button" className="danger" onClick={() => setConfirming(true)}><Trash2 size={15} /> Remove</button>
         )}
       </div>
+    </article>
+  );
+}
+
+export default function SavedAnswers() {
+  const [items, setItems] = useState([]);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    setItems(load());
+  }, []);
+
+  const remove = (id) => {
+    const next = items.filter((i) => i.id !== id);
+    setItems(next);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(next));
+    } catch {
+      /* storage blocked */
+    }
+  };
+
+  const shown = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    return text ? items.filter((i) => `${i.query} ${i.answer}`.toLowerCase().includes(text)) : items;
+  }, [items, query]);
+
+  return (
+    <div className="list-page">
+      <header className="list-head">
+        <div>
+          <h1><Bookmark size={26} /> Saved answers</h1>
+          <p>Answers you kept for later, with their sources.</p>
+        </div>
+      </header>
+
+      <div className="list-privacy">
+        <span><Info size={14} /> Saved in this browser only. Guidelines change: use "Ask again" for the latest answer.</span>
+      </div>
+
+      {items.length > 0 && (
+        <div className="list-toolbar">
+          <div className="list-search">
+            <Search size={16} />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search saved answers" aria-label="Search saved answers" />
+            {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X size={15} /></button>}
+          </div>
+          <span className="list-count">{shown.length} of {items.length}</span>
+        </div>
+      )}
+
+      {items.length === 0 ? (
+        <div className="list-empty">
+          <Bookmark size={36} />
+          <h3>No saved answers yet</h3>
+          <p>Use the Save button under an answer to keep it here.</p>
+          <Link to="/app/assistant" className="btn btn-primary btn-sm">Ask a question</Link>
+        </div>
+      ) : shown.length === 0 ? (
+        <div className="list-empty">
+          <Search size={32} />
+          <h3>No matching answers</h3>
+          <p>Try another word.</p>
+        </div>
+      ) : (
+        <div className="saved-grid">
+          {shown.map((item) => <SavedCard key={item.id} item={item} onRemove={remove} />)}
+        </div>
+      )}
     </div>
   );
 }

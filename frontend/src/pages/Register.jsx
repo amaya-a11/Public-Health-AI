@@ -1,301 +1,133 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { UserPlus, User, Mail, Lock, ShieldCheck, Activity, ArrowRight } from "lucide-react";
-import { registerUser } from "../services/api.js";
+import { User, Mail, ArrowRight, CheckCircle2, Circle, IdCard } from "lucide-react";
+import { registerUser, errorMessage, homePathFor } from "../services/api.js";
+import PasswordInput, { passwordChecks, passwordStrength } from "../components/PasswordInput.jsx";
+import AuthShell from "../components/AuthShell.jsx";
+
+// Same rule as the server (auth.py)
+const USERNAME_RE = /^[A-Za-z0-9_.-]{3,30}$/;
 
 export default function Register() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState("user");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
+  const checks = passwordChecks(password);
+  const strength = passwordStrength(password);
+  const usernameOk = USERNAME_RE.test(username.trim());
+  const passwordOk = checks.every((c) => c.ok);
+  const confirmOk = confirm.length > 0 && confirm === password;
+  const canSubmit = usernameOk && email.trim() && passwordOk && confirmOk && !loading;
+
   const handleRegister = async (e) => {
     e.preventDefault();
+    if (!canSubmit) return;
     setError("");
     setLoading(true);
     try {
-      await registerUser({
-        username,
-        email,
+      const data = await registerUser({
+        username: username.trim(),
+        email: email.trim(),
         password,
-        full_name: fullName,
-        role,
+        full_name: fullName.trim(),
       });
-      navigate("/app/assistant");
+      navigate(homePathFor(data?.user));
       window.location.reload();
     } catch (err) {
-      setError(err.response?.data?.detail || "Registration failed. Please check inputs.");
+      setError(errorMessage(err, "Registration failed. Please check your details."));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "var(--bg-app)",
-        padding: "1.5rem",
-        color: "var(--text-main)",
-        position: "relative",
-        overflow: "hidden",
-      }}
-    >
-      {/* Subtle Background Glow Accent */}
-      <div
-        style={{
-          position: "absolute",
-          top: "30%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
-          width: "500px",
-          height: "300px",
-          background: "radial-gradient(circle, rgba(13,148,136,0.12) 0%, rgba(37,99,235,0.08) 50%, transparent 70%)",
-          filter: "blur(60px)",
-          pointerEvents: "none",
-        }}
-      />
-
-      <div
-        className="card animate-fade-in"
-        style={{
-          maxWidth: "480px",
-          width: "100%",
-          background: "var(--bg-surface)",
-          border: "1px solid var(--border-color)",
-          borderRadius: "var(--radius-xl)",
-          padding: "2.25rem 2rem",
-          boxShadow: "var(--shadow-lg)",
-          position: "relative",
-          zIndex: 1,
-        }}
-      >
-        {/* Header Logo & Title */}
-        <div style={{ textAlign: "center", marginBottom: "1.75rem" }}>
-          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.75rem" }}>
-            <div
-              style={{
-                width: "36px",
-                height: "36px",
-                borderRadius: "10px",
-                background: "linear-gradient(135deg, #2563eb, #0d9488)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#fff",
-                boxShadow: "0 0 15px rgba(37, 99, 235, 0.4)",
-              }}
-            >
-              <Activity size={20} />
-            </div>
-            <span
-              style={{
-                fontSize: "1.25rem",
-                fontWeight: 800,
-                background: "linear-gradient(135deg, #60a5fa, #34d399)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-              }}
-            >
-              PUBLICHEALTH-AI
-            </span>
-          </div>
-
-          <h2 style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--text-main)", marginBottom: "0.25rem" }}>
-            Create Account
-          </h2>
-          <p style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
-            Access the PublicHealth-AI Multi-Agent RAG Platform
-          </p>
+    <AuthShell>
+      <div className="auth-form-card animate-fade-in">
+        <div className="auth-form-head">
+          <h1>Create your account</h1>
+          <p>Free to start. Ask your first question in under a minute.</p>
         </div>
 
-        {error && (
-          <div
-            style={{
-              padding: "0.75rem 1rem",
-              background: "var(--danger-bg)",
-              border: "1px solid var(--danger-border)",
-              borderRadius: "var(--radius-sm)",
-              color: "#fca5a5",
-              fontSize: "0.85rem",
-              marginBottom: "1.25rem",
-              textAlign: "center",
-            }}
-          >
-            {error}
-          </div>
-        )}
+        {error && <div className="auth-error-banner">{error}</div>}
 
-        <form onSubmit={handleRegister} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-          <div>
-            <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.4rem" }}>
-              Username
+        <form onSubmit={handleRegister} className="auth-form" noValidate>
+          <div className="auth-field-group">
+            <label htmlFor="reg-fullname">
+              Full name <span className="auth-optional">(optional)</span>
             </label>
-            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-              <User size={17} style={{ position: "absolute", left: "0.9rem", color: "var(--text-dim)" }} />
-              <input
-                type="text"
-                required
-                minLength={3}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. dr_smith"
-                style={{
-                  width: "100%",
-                  background: "var(--bg-input)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "0.75rem 1rem 0.75rem 2.5rem",
-                  fontSize: "0.9rem",
-                  color: "var(--text-main)",
-                  outline: "none",
-                  transition: "border-color 0.15s ease",
-                }}
-                onFocus={(e) => (e.target.style.borderColor = "var(--border-highlight)")}
-                onBlur={(e) => (e.target.style.borderColor = "var(--border-color)")}
-              />
+            <div className="auth-input-wrap">
+              <IdCard size={17} className="auth-field-icon" />
+              <input id="reg-fullname" type="text" value={fullName} maxLength={80}
+                onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Nimali Perera" autoComplete="name" />
             </div>
           </div>
 
-          <div>
-            <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.4rem" }}>
-              Email Address
-            </label>
-            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-              <Mail size={17} style={{ position: "absolute", left: "0.9rem", color: "var(--text-dim)" }} />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="e.g. dr.smith@hospital.org"
-                style={{
-                  width: "100%",
-                  background: "var(--bg-input)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "0.75rem 1rem 0.75rem 2.5rem",
-                  fontSize: "0.9rem",
-                  color: "var(--text-main)",
-                  outline: "none",
-                  transition: "border-color 0.15s ease",
-                }}
-                onFocus={(e) => (e.target.style.borderColor = "var(--border-highlight)")}
-                onBlur={(e) => (e.target.style.borderColor = "var(--border-color)")}
-              />
+          <div className="auth-field-group">
+            <label htmlFor="reg-username">Username</label>
+            <div className="auth-input-wrap">
+              <User size={17} className="auth-field-icon" />
+              <input id="reg-username" type="text" required value={username} maxLength={30}
+                onChange={(e) => setUsername(e.target.value)} placeholder="e.g. nimali_p" autoComplete="username"
+                className={username && !usernameOk ? "auth-input-invalid" : ""} />
+            </div>
+            {username && !usernameOk && (
+              <div className="auth-hint auth-hint-error">3–30 characters: letters, numbers, dot, dash or underscore (no spaces).</div>
+            )}
+          </div>
+
+          <div className="auth-field-group">
+            <label htmlFor="reg-email">Email address</label>
+            <div className="auth-input-wrap">
+              <Mail size={17} className="auth-field-icon" />
+              <input id="reg-email" type="email" required value={email}
+                onChange={(e) => setEmail(e.target.value)} placeholder="e.g. nimali@health.lk" autoComplete="email" />
             </div>
           </div>
 
-          <div>
-            <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.4rem" }}>
-              Full Name
-            </label>
-            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-              <User size={17} style={{ position: "absolute", left: "0.9rem", color: "var(--text-dim)" }} />
-              <input
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Dr. John Smith"
-                style={{
-                  width: "100%",
-                  background: "var(--bg-input)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "0.75rem 1rem 0.75rem 2.5rem",
-                  fontSize: "0.9rem",
-                  color: "var(--text-main)",
-                  outline: "none",
-                  transition: "border-color 0.15s ease",
-                }}
-                onFocus={(e) => (e.target.style.borderColor = "var(--border-highlight)")}
-                onBlur={(e) => (e.target.style.borderColor = "var(--border-color)")}
-              />
-            </div>
+          <div className="auth-field-group">
+            <label htmlFor="reg-password">Password</label>
+            <PasswordInput id="reg-password" value={password} onChange={(e) => setPassword(e.target.value)}
+              placeholder="Create a password" autoComplete="new-password" />
+            {password && (
+              <div className="auth-strength" aria-live="polite">
+                <div className="auth-strength-bars">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <span key={i} style={{ background: i <= strength.score ? strength.color : undefined }} />
+                  ))}
+                </div>
+                <span className="auth-strength-label" style={{ color: strength.color }}>{strength.label}</span>
+              </div>
+            )}
+            <ul className="auth-checklist">
+              {checks.map((c) => (
+                <li key={c.label} className={c.ok ? "ok" : ""}>
+                  {c.ok ? <CheckCircle2 size={13} /> : <Circle size={13} />} {c.label}
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <div>
-            <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.4rem" }}>
-              Platform Role
-            </label>
-            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-              <ShieldCheck size={17} style={{ position: "absolute", left: "0.9rem", color: "var(--text-dim)" }} />
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                style={{
-                  width: "100%",
-                  background: "var(--bg-input)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "0.75rem 1rem 0.75rem 2.5rem",
-                  fontSize: "0.9rem",
-                  color: "var(--text-main)",
-                  outline: "none",
-                  cursor: "pointer",
-                  appearance: "none",
-                  WebkitAppearance: "none",
-                  transition: "border-color 0.15s ease",
-                }}
-                onFocus={(e) => (e.target.style.borderColor = "var(--border-highlight)")}
-                onBlur={(e) => (e.target.style.borderColor = "var(--border-color)")}
-              >
-                <option value="user" style={{ background: "var(--bg-surface)", color: "var(--text-main)" }}>
-                  Public Health Researcher / User
-                </option>
-                <option value="admin" style={{ background: "var(--bg-surface)", color: "var(--text-main)" }}>
-                  System Administrator
-                </option>
-              </select>
-            </div>
+          <div className="auth-field-group">
+            <label htmlFor="reg-confirm">Confirm password</label>
+            <PasswordInput id="reg-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)}
+              placeholder="Type the password again" autoComplete="new-password" invalid={confirm.length > 0 && !confirmOk} />
+            {confirm.length > 0 && (
+              <div className={`auth-hint ${confirmOk ? "auth-hint-ok" : "auth-hint-error"}`}>
+                {confirmOk ? "Passwords match" : "Passwords do not match"}
+              </div>
+            )}
           </div>
 
-          <div>
-            <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.4rem" }}>
-              Password
-            </label>
-            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-              <Lock size={17} style={{ position: "absolute", left: "0.9rem", color: "var(--text-dim)" }} />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                style={{
-                  width: "100%",
-                  background: "var(--bg-input)",
-                  border: "1px solid var(--border-color)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "0.75rem 1rem 0.75rem 2.5rem",
-                  fontSize: "0.9rem",
-                  color: "var(--text-main)",
-                  outline: "none",
-                  transition: "border-color 0.15s ease",
-                }}
-                onFocus={(e) => (e.target.style.borderColor = "var(--border-highlight)")}
-                onBlur={(e) => (e.target.style.borderColor = "var(--border-color)")}
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="btn btn-primary btn-lg"
-            disabled={loading}
-            style={{ marginTop: "0.5rem", width: "100%" }}
-          >
+          <button type="submit" className="btn btn-primary btn-lg auth-action" disabled={!canSubmit}>
             {loading ? (
               <>
-                <span className="spinner" /> Registering…
+                <span className="spinner" /> Creating account…
               </>
             ) : (
               <>
@@ -305,14 +137,10 @@ export default function Register() {
           </button>
         </form>
 
-        {/* Card Footer Link */}
-        <div style={{ textAlign: "center", marginTop: "1.5rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
-          Already have an account?{" "}
-          <Link to="/login" style={{ color: "var(--accent)", fontWeight: 700 }}>
-            Sign in here
-          </Link>
+        <div className="auth-card-footer">
+          Already have an account? <Link to="/login">Sign in</Link>
         </div>
       </div>
-    </div>
+    </AuthShell>
   );
 }

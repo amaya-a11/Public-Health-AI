@@ -68,33 +68,35 @@ async def get_current_user(token: Optional[str] = Depends(oauth2_scheme)) -> dic
     except jwt.PyJWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not validate credentials")
 
+    user = await _load_user(username)
+    if user is None:
+        # A valid signature is not enough: the account must exist (deleted or forged users are refused)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found. Please log in again.")
+    return user
+
+
+async def _load_user(username: str) -> Optional[dict]:
+    """The user's record from the database, without the password hash. None if not found."""
     db = await get_database()
-    user = None
-    if db is not None:
-        user = await db.users.find_one({"username": username})
-        if not user:
-            user = await db.users.find_one({"email": username})
-
+    if db is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="User database unavailable.")
+    try:
+        user = await db.users.find_one({"username": username}) or await db.users.find_one({"email": username})
+    except Exception as err:  # e.g. MongoDB Atlas unreachable: a clear 503 instead of a crash
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="User database is temporarily unreachable. Please try again shortly.") from err
     if not user:
-        # Provide fallback in memory user if DB is not connected yet during test
-        user = {
-            "id": "usr_demo",
-            "username": username,
-            "email": f"{username}@publichealth.ai",
-            "role": payload.get("role", "General User")
-        }
-    else:
-        user["_id"] = str(user["_id"])
-
+        return None
+    user["_id"] = str(user["_id"])
+    user.pop("hashed_password", None)
     return user
 
 
 def require_roles(allowed_roles: List[str]):
     async def role_checker(current_user: dict = Depends(get_current_user)):
         user_role = current_user.get("role", "General User")
-        # Normalize role checks for admin
         normalized_allowed = [r.lower() for r in allowed_roles]
-        if user_role.lower() not in normalized_allowed and "admin" not in normalized_allowed:
+        if user_role.lower() not in normalized_allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Role '{user_role}' lacks required permissions. Required: {allowed_roles}",
@@ -103,8 +105,15 @@ def require_roles(allowed_roles: List[str]):
     return role_checker
 
 
-require_admin = require_roles(["System Administrator", "admin"])
-require_user = require_roles(["System Administrator", "admin", "Public Health Researcher", "Medical Student", "General User", "user"])
+# Two roles: admin (manages documents, sees system internals) and user (everyone else: asks questions,
+# sees their own history and the pricing). Older role names such as "researcher" count as users.
+ADMIN_ROLES = ["System Administrator", "admin"]
+require_admin = require_roles(ADMIN_ROLES)
+require_user = get_current_user  # any logged-in account
+
+
+def is_admin(user: dict) -> bool:
+    return str(user.get("role", "")).lower() in {r.lower() for r in ADMIN_ROLES}
 
 
 async def get_optional_user(token: Optional[str] = Depends(oauth2_scheme)) -> dict:
@@ -120,23 +129,8 @@ async def get_optional_user(token: Optional[str] = Depends(oauth2_scheme)) -> di
         return {"username": "anonymous", "role": "user", "id": "usr_anon"}
 
     try:
-        db = await get_database()
+        user = await _load_user(username)
+    except HTTPException:
         user = None
-        if db is not None:
-            user = await db.users.find_one({"username": username})
-            if not user:
-                user = await db.users.find_one({"email": username})
-
-        if not user:
-            user = {
-                "id": "usr_demo",
-                "username": username,
-                "email": f"{username}@publichealth.ai",
-                "role": payload.get("role", "General User")
-            }
-        else:
-            user["_id"] = str(user["_id"])
-        return user
-    except Exception:
-        return {"username": username, "role": "user", "id": "usr_demo"}
+    return user or {"username": "anonymous", "role": "user", "id": "usr_anon"}
 

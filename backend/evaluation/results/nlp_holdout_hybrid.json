@@ -1,0 +1,9 @@
+{
+  "set": "nlp_holdout_set",
+  "method": "hybrid: rules + embedding fallback",
+  "questions": 30,
+  "intent_accuracy": 0.8,
+  "entity_precision": 1.0,
+  "entity_recall": 0.98,
+  "entity_f1": 0.99
+}

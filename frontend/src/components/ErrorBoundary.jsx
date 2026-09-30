@@ -39,7 +39,7 @@ export default class ErrorBoundary extends React.Component {
             margin: "1rem 0",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: "#f87171", fontWeight: 700, marginBottom: "0.5rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: "var(--text-danger)", fontWeight: 700, marginBottom: "0.5rem" }}>
             <AlertTriangle size={20} />
             <span>Component Rendering Interrupted</span>
           </div>
@@ -47,7 +47,7 @@ export default class ErrorBoundary extends React.Component {
             An unexpected display error occurred while rendering the response state. The system is protected and your session is intact.
           </p>
           {this.state.error && (
-            <pre style={{ fontSize: "0.75rem", color: "#fca5a5", background: "rgba(0,0,0,0.3)", padding: "0.5rem 0.75rem", borderRadius: "4px", overflowX: "auto", marginBottom: "0.75rem" }}>
+            <pre style={{ fontSize: "0.75rem", color: "var(--text-danger)", background: "rgba(0,0,0,0.3)", padding: "0.5rem 0.75rem", borderRadius: "4px", overflowX: "auto", marginBottom: "0.75rem" }}>
               {this.state.error.toString()}
             </pre>
           )}

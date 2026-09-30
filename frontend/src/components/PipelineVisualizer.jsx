@@ -4,27 +4,15 @@ export default function PipelineVisualizer({ steps = [], analysis = {}, response
   const safeSteps = Array.isArray(steps) ? steps : [];
   if (safeSteps.length === 0 && (!analysis || Object.keys(analysis).length === 0)) return null;
 
-  const getStepIcon = (stepNum, status) => {
+  // Icon by agent (the route varies, so a step number no longer identifies the agent)
+  const AGENT_ICONS = { router: "📥", safety: "🛡️", retrieval: "🔍", generator: "🤖", evaluator: "✅" };
+  const getStepIcon = (name = "", status) => {
     if (status === "skipped") return "⏭️";
     if (status === "failed") return "❌";
     if (status === "blocked") return "🚫";
     if (status === "no_results") return "⚠️";
-    switch (stepNum) {
-      case 1:
-        return "📥";
-      case 2:
-        return "🔍";
-      case 3:
-        return "🌐";
-      case 4:
-        return "📚";
-      case 5:
-        return "🤖";
-      case 6:
-        return "🛡️";
-      default:
-        return "⚙️";
-    }
+    const key = Object.keys(AGENT_ICONS).find((k) => name.toLowerCase().includes(k));
+    return key ? AGENT_ICONS[key] : "⚙️";
   };
 
   const safeRiskLevel = (
@@ -33,44 +21,76 @@ export default function PipelineVisualizer({ steps = [], analysis = {}, response
     "LOW"
   ).toString();
 
-  const diseaseEntities = analysis?.entities?.disease;
-  const diseaseText =
-    Array.isArray(diseaseEntities) && diseaseEntities.length > 0
-      ? diseaseEntities.join(", ")
-      : (analysis?.disease || "General Health");
+  // All entity names found by NER, e.g. "dengue, fever, children"
+  const allEntities = Object.values(analysis?.entities || {}).flat();
+  const diseaseText = allEntities.length > 0 ? allEntities.join(", ") : "None found";
+
+  // Colours per agent decision/status
+  const STATUS_STYLE = {
+    completed: { fg: "#34d399", bg: "rgba(16, 185, 129, 0.12)", label: "done" },
+    blocked: { fg: "#f87171", bg: "rgba(239, 68, 68, 0.12)", label: "blocked" },
+    no_results: { fg: "#fbbf24", bg: "rgba(245, 158, 11, 0.12)", label: "no evidence" },
+    warning: { fg: "#fbbf24", bg: "rgba(245, 158, 11, 0.12)", label: "sent back" },
+    skipped: { fg: "#94a3b8", bg: "rgba(148, 163, 184, 0.10)", label: "skipped" },
+    failed: { fg: "#f87171", bg: "rgba(239, 68, 68, 0.12)", label: "failed" },
+  };
+  const styleOf = (status) => STATUS_STYLE[status] || STATUS_STYLE.completed;
+  const ran = safeSteps.filter((s) => s?.status !== "skipped");
+  const skipped = safeSteps.filter((s) => s?.status === "skipped");
+  const shortName = (n = "") => n.replace(" Agent", "").replace("Response ", "");
 
   return (
-    <div className="pipeline-card">
-      <div className="pipeline-header">
-        <h3 className="pipeline-title">
-          <span className="icon">⛓️</span> Agent Execution Pipeline & Protocol Flow
-        </h3>
-        <span className="pipeline-badge">{safeSteps.length} Steps Executed</span>
+    <div className="card" style={{ background: "var(--bg-surface)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.9rem" }}>
+        <h3 style={{ fontSize: "1rem", fontWeight: 700 }}>⛓️ Agent Decisions & Route</h3>
+        <span className="badge badge-primary">
+          {ran.length} agent turns{skipped.length ? ` · ${skipped.length} skipped` : ""}
+        </span>
       </div>
 
-      <div className="pipeline-steps-grid">
+      {/* The route the agents chose, e.g. Router → Safety → Evaluator */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.35rem", padding: "0.6rem 0.75rem", background: "var(--bg-app)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", marginBottom: "0.9rem", fontSize: "0.82rem" }}>
+        <span style={{ color: "var(--text-muted)", fontWeight: 700, marginRight: "0.25rem" }}>Route:</span>
+        {ran.map((s, i) => (
+          <React.Fragment key={i}>
+            {i > 0 && <span style={{ color: "var(--text-dim)" }}>→</span>}
+            <span style={{ padding: "0.1rem 0.5rem", borderRadius: "999px", background: styleOf(s.status).bg, color: styleOf(s.status).fg, fontWeight: 700 }}>
+              {shortName(s?.name || s?.agent)}
+            </span>
+          </React.Fragment>
+        ))}
+        {skipped.length > 0 && (
+          <span style={{ color: "var(--text-muted)", marginLeft: "0.5rem" }}>
+            (skipped: {skipped.map((s) => shortName(s?.name || s?.agent)).join(", ")})
+          </span>
+        )}
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
         {safeSteps.map((s, idx) => {
-          const stepNum = s?.step || (idx + 1);
+          const stepNum = s?.step || idx + 1;
           const status = s?.status || "completed";
+          const st = styleOf(status);
           const name = s?.name || s?.agent || `Step ${stepNum}`;
           const detail = s?.detail || s?.details || "";
-
           return (
             <div
-              key={s?.step || s?.agent || idx}
-              className={`step-box step-status-${status} ${
-                status === "in_progress" ? "step-pulse" : ""
-              }`}
+              key={`${stepNum}-${name}`}
+              style={{ display: "grid", gridTemplateColumns: "auto 1fr auto", gap: "0.75rem", alignItems: "start", padding: "0.65rem 0.8rem", background: "var(--bg-app)", border: "1px solid var(--border-color)", borderLeft: `3px solid ${st.fg}`, borderRadius: "var(--radius-sm)", opacity: status === "skipped" ? 0.65 : 1 }}
             >
-              <div className="step-top">
-                <span className="step-number">Step {stepNum}</span>
-                <span className={`status-pill pill-${status}`}>{status}</span>
+              <span style={{ fontSize: "1.1rem" }}>{getStepIcon(name, status)}</span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: "0.88rem", color: "var(--text-main)" }}>
+                  {status === "skipped" ? name : `${stepNum}. ${name}`}
+                  {s?.decision && status !== "skipped" && (
+                    <code style={{ marginLeft: "0.5rem", fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: 500 }}>decision: {s.decision}</code>
+                  )}
+                </div>
+                {detail && <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "0.2rem", overflowWrap: "anywhere" }}>{detail}</div>}
               </div>
-              <div className="step-main">
-                <span className="step-icon">{getStepIcon(stepNum, status)}</span>
-                <span className="step-name">{name}</span>
-              </div>
-              {detail && <p className="step-detail">{detail}</p>}
+              <span style={{ fontSize: "0.7rem", fontWeight: 700, padding: "0.15rem 0.5rem", borderRadius: "999px", background: st.bg, color: st.fg, whiteSpace: "nowrap", textTransform: "uppercase" }}>
+                {st.label}
+              </span>
             </div>
           );
         })}
@@ -80,7 +100,7 @@ export default function PipelineVisualizer({ steps = [], analysis = {}, response
         <div className="pipeline-analysis-bar">
           <div className="analysis-item">
             <span className="label">Detected Intent:</span>
-            <span className="val intent-tag">{analysis?.intent || "PUBLIC_HEALTH_ADVISORY"}</span>
+            <span className="val intent-tag">{analysis?.intent || "DISEASE_INFORMATION"}</span>
           </div>
           <div className="analysis-item">
             <span className="label">Risk Level:</span>

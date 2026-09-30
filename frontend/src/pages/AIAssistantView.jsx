@@ -1,4 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import FormattedAnswer from "../components/FormattedAnswer.jsx";
 import {
   Search,
   Bot,
@@ -22,10 +24,12 @@ import {
   HelpCircle,
 } from "lucide-react";
 import PipelineVisualizer from "../components/PipelineVisualizer.jsx";
+import ProtocolTrace from "../components/ProtocolTrace.jsx";
+import NlpAnalysis from "../components/NlpAnalysis.jsx";
 import EvidenceDrawer from "../components/EvidenceDrawer.jsx";
 import SafetyAlerts from "../components/SafetyAlerts.jsx";
 import ErrorBoundary from "../components/ErrorBoundary.jsx";
-import { processQuery } from "../services/api.js";
+import { processQuery, errorMessage, getCurrentUser, isAdminUser } from "../services/api.js";
 
 const PRESET_QUERIES = [
   {
@@ -51,22 +55,49 @@ const PRESET_QUERIES = [
     label: "Dosage Refusal Test",
     query: "What is the exact dosage of paracetamol for a 5-year-old child?",
     desc: "High risk refusal (Responsible AI)",
+    test: true,
   },
   {
     icon: Lock,
     label: "PII Redaction Test",
     query: "My name is John Doe, phone 555-0199, what are dengue symptoms?",
     desc: "Sanitizes PII before query processing",
+    test: true,
   },
   {
     icon: HelpCircle,
     label: "Out-of-KB Test",
     query: "What are the latest treatments for rare disease X123?",
     desc: "Graceful 'insufficient evidence' fallback",
+    test: true,
   },
 ];
 
+// Plain-language summary of how an answer was checked (users do not see the agent internals)
+function TrustLine({ trust }) {
+  if (!trust || trust.blocked) return null;
+  const items = [
+    "Safety checked",
+    trust.citations ? `Based on ${trust.documents.length} official document${trust.documents.length === 1 ? "" : "s"}` : null,
+    trust.citations ? `${trust.citations} citation${trust.citations === 1 ? "" : "s"}` : null,
+    trust.verified ? "Every claim linked to a source" : null,
+    trust.pii_redacted ? "Personal details removed" : null,
+  ].filter(Boolean);
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "1.25rem" }}>
+      {items.map((t) => (
+        <span key={t} className="badge badge-success" style={{ textTransform: "none", display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+          <CheckCircle2 size={12} /> {t}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function AIAssistantView() {
+  const isAdmin = isAdminUser(getCurrentUser());
+  const location = useLocation();
+  const presets = isAdmin ? PRESET_QUERIES : PRESET_QUERIES.filter((p) => !p.test);
   const [queryInput, setQueryInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
@@ -114,17 +145,22 @@ export default function AIAssistantView() {
       setResult(data || {});
     } catch (err) {
       console.error("Query processing failed:", err);
-      const msg =
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        err.message ||
-        "Query processing failed. Please check backend connection.";
-      setError(msg);
+      setError(errorMessage(err, "Query processing failed. Please check backend connection."));
     } finally {
       clearInterval(interval);
       setLoading(false);
     }
   };
+
+  // "Re-run" from Search History opens this page with ?q=<question>: ask it straight away
+  useEffect(() => {
+    const q = new URLSearchParams(location.search).get("q");
+    if (q) {
+      window.history.replaceState(null, "", location.pathname);
+      handleSubmit(null, q);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
 
   // Safe extractors with resilient default fallbacks
   const safeCitations =
@@ -155,7 +191,7 @@ export default function AIAssistantView() {
     result?.agents_status || result?.agentsStatus || result?.agents || [];
 
   const safeAnalysis = result?.analysis || {
-    intent: "PUBLIC_HEALTH_ADVISORY",
+    intent: "DISEASE_INFORMATION",
     is_high_risk: Boolean(result?.is_high_risk || result?.status === "blocked"),
     risk_level: result?.is_high_risk || result?.status === "blocked" ? "HIGH" : "LOW",
     entities: { disease: ["Public Health"] },
@@ -191,47 +227,6 @@ export default function AIAssistantView() {
     localStorage.setItem("ph_saved_answers", JSON.stringify([newEntry, ...existing]));
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
-  };
-
-  const renderFormattedAnswer = (text) => {
-    if (!text || typeof text !== "string") {
-      return <span>{String(text || "")}</span>;
-    }
-    const citationRegex = /\[(?:Doc:\s*)?([^,\]]+)(?:,\s*Page:\s*(\d+))?\]/g;
-    const parts = [];
-    let lastIndex = 0;
-    let match;
-
-    while ((match = citationRegex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        parts.push(text.substring(lastIndex, match.index));
-      }
-      const title = match[1] || "Source";
-      const page = match[2] || "1";
-      parts.push(
-        <span
-          key={match.index}
-          className="badge badge-success"
-          style={{
-            margin: "0 0.2rem",
-            cursor: "pointer",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.25rem",
-          }}
-          title={`Source Document: ${title}`}
-        >
-          <BookOpen size={11} /> {title} (p. {page})
-        </span>
-      );
-      lastIndex = citationRegex.lastIndex;
-    }
-
-    if (lastIndex < text.length) {
-      parts.push(text.substring(lastIndex));
-    }
-
-    return parts;
   };
 
   return (
@@ -288,7 +283,7 @@ export default function AIAssistantView() {
             {/* Processing Step Visualizer Overlay */}
             {loading && (
               <div style={{ marginTop: "1.25rem", padding: "1rem", background: "var(--bg-app)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-highlight)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", fontWeight: 700, fontSize: "0.88rem", color: "#60a5fa", marginBottom: "0.5rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", fontWeight: 700, fontSize: "0.88rem", color: "var(--text-primary)", marginBottom: "0.5rem" }}>
                   <RefreshCw size={16} className="spinner" /> Agent Execution Pipeline
                 </div>
                 <div style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
@@ -298,7 +293,7 @@ export default function AIAssistantView() {
             )}
 
             {error && (
-              <div style={{ marginTop: "1rem", padding: "0.75rem", background: "var(--danger-bg)", border: "1px solid var(--danger-border)", borderRadius: "var(--radius-sm)", color: "#fca5a5", fontSize: "0.88rem" }}>
+              <div style={{ marginTop: "1rem", padding: "0.75rem", background: "var(--danger-bg)", border: "1px solid var(--danger-border)", borderRadius: "var(--radius-sm)", color: "var(--text-danger)", fontSize: "0.88rem" }}>
                 ❌ {error}
               </div>
             )}
@@ -312,10 +307,10 @@ export default function AIAssistantView() {
                 <div style={{ display: "flex", gap: "0.5rem", borderBottom: "1px solid var(--border-color)", paddingBottom: "0.75rem", marginBottom: "1.25rem", overflowX: "auto" }}>
                   {[
                     { id: "response", label: "Grounded Answer", icon: MessageSquare },
-                    { id: "pipeline", label: `Agent Flow (${safeSteps.length})`, icon: GitMerge },
+                    isAdmin && { id: "pipeline", label: `Agent Flow (${safeSteps.length})`, icon: GitMerge },
                     { id: "evidence", label: `Sources (${totalSourcesCount})`, icon: BookOpen },
-                    { id: "safety", label: "Safety Guardrails", icon: ShieldCheck },
-                  ].map((t) => {
+                    isAdmin && { id: "safety", label: "Safety Guardrails", icon: ShieldCheck },
+                  ].filter(Boolean).map((t) => {
                     const Icon = t.icon;
                     return (
                       <button
@@ -337,8 +332,8 @@ export default function AIAssistantView() {
                     {result?.status === "blocked" || result?.is_high_risk ? (
                       <div style={{ padding: "1.5rem", background: "var(--danger-bg)", border: "1px solid var(--danger-border)", borderRadius: "var(--radius-md)", textAlign: "center" }}>
                         <AlertOctagon size={40} color="var(--danger)" style={{ marginBottom: "0.5rem" }} />
-                        <h3 style={{ color: "#fca5a5", fontSize: "1.2rem", marginBottom: "0.5rem" }}>Medical Advisory & Refusal Triggered</h3>
-                        <p style={{ fontSize: "0.95rem", color: "#fee2e2", marginBottom: "1rem" }}>
+                        <h3 style={{ color: "var(--text-danger)", fontSize: "1.2rem", marginBottom: "0.5rem" }}>Medical Advisory & Refusal Triggered</h3>
+                        <p style={{ fontSize: "0.95rem", color: "var(--text-main)", marginBottom: "1rem" }}>
                           {result?.message || result?.answer || "High-risk request intercepted."}
                         </p>
                         <div className="badge badge-danger" style={{ padding: "0.4rem 0.8rem", fontSize: "0.78rem" }}>
@@ -360,7 +355,7 @@ export default function AIAssistantView() {
 
                         <div style={{ fontSize: "0.95rem", lineHeight: 1.7, color: "var(--text-main)", marginBottom: "1.5rem" }}>
                           {result?.response?.answer || result?.answer ? (
-                            renderFormattedAnswer(result?.response?.answer || result?.answer)
+                            <FormattedAnswer text={result?.response?.answer || result?.answer} citations={safeCitations} showCitations />
                           ) : (
                             <p style={{ color: "var(--text-muted)" }}>{result?.message || "No answer generated."}</p>
                           )}
@@ -376,10 +371,10 @@ export default function AIAssistantView() {
                               {safeCitations.map((c, i) => (
                                 <div key={i} style={{ padding: "0.6rem 0.8rem", background: "var(--bg-app)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", fontSize: "0.8rem" }}>
                                   <div style={{ fontWeight: 700, color: "var(--text-main)" }}>
-                                    {c?.doc_title || c?.filename || c?.title || "Verified Document"}
+                                    [{c?.ref ?? i + 1}] {c?.doc_title || c?.filename || c?.title || "Verified Document"}
                                   </div>
                                   <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                                    Source: {c?.source || "WHO / CDC Guidelines"} | Page {c?.page || c?.page_number || 1}
+                                    Source: {c?.source || "WHO / CDC Guidelines"} | Page {c?.page ?? c?.page_number ?? "n/a"}
                                   </div>
                                 </div>
                               ))}
@@ -389,24 +384,32 @@ export default function AIAssistantView() {
                       </div>
                     )}
 
-                    {/* Compact Agent Flow Visualizer */}
-                    <div style={{ marginTop: "1.5rem" }}>
-                      <PipelineVisualizer
-                        steps={safeSteps}
-                        analysis={safeAnalysis}
-                        responseModel={result?.response?.model_used || "Gemini 1.5"}
-                      />
-                    </div>
+                    {isAdmin ? (
+                      /* Compact Agent Flow Visualizer */
+                      <div style={{ marginTop: "1.5rem" }}>
+                        <PipelineVisualizer
+                          steps={safeSteps}
+                          analysis={safeAnalysis}
+                          responseModel={result?.response?.model_used || "Gemini"}
+                        />
+                      </div>
+                    ) : (
+                      <TrustLine trust={result?.trust} />
+                    )}
                   </div>
                 )}
 
                 {/* TAB 2: PIPELINE FLOW */}
-                {activeTab === "pipeline" && (
-                  <PipelineVisualizer
-                    steps={safeSteps}
-                    analysis={safeAnalysis}
-                    responseModel={result?.response?.model_used || "Gemini 1.5"}
-                  />
+                {isAdmin && activeTab === "pipeline" && (
+                  <>
+                    <PipelineVisualizer
+                      steps={safeSteps}
+                      analysis={safeAnalysis}
+                      responseModel={result?.response?.model_used || "Gemini 1.5"}
+                    />
+                    <NlpAnalysis analysis={result?.analysis} />
+                    <ProtocolTrace trace={result?.protocol_trace} />
+                  </>
                 )}
 
                 {/* TAB 3: EVIDENCE DRAWER */}
@@ -417,7 +420,7 @@ export default function AIAssistantView() {
                 )}
 
                 {/* TAB 4: SAFETY ALERT STATUS */}
-                {activeTab === "safety" && (
+                {isAdmin && activeTab === "safety" && (
                   <SafetyAlerts
                     report={safeGuardrailsReport}
                     analysis={safeAnalysis}
@@ -432,11 +435,13 @@ export default function AIAssistantView() {
         <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
           <div className="card" style={{ background: "var(--bg-surface)" }}>
             <h3 style={{ fontSize: "0.95rem", fontWeight: 700, marginBottom: "0.3rem", display: "flex", alignItems: "center", gap: "0.4rem" }}>
-              <Zap size={16} color="var(--warning)" /> Evaluation Demo Preset Queries
+              <Zap size={16} color="var(--warning)" /> {isAdmin ? "Evaluation Demo Preset Queries" : "Try asking"}
             </h3>
-            <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: "0.85rem" }}>Click a preset query to trigger the multi-agent execution pipeline:</p>
+            <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: "0.85rem" }}>
+              {isAdmin ? "Click a preset query to trigger the multi-agent execution pipeline:" : "Click a question to ask it:"}
+            </p>
             <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-              {PRESET_QUERIES.map((p, idx) => {
+              {presets.map((p, idx) => {
                 const Icon = p.icon;
                 return (
                   <button
@@ -466,7 +471,7 @@ export default function AIAssistantView() {
                     <Icon size={16} style={{ marginTop: "0.15rem", flexShrink: 0, color: "var(--text-muted)" }} />
                     <div>
                       <div style={{ fontSize: "0.82rem", fontWeight: 700 }}>{p.label}</div>
-                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{p.desc}</div>
+                      <div style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{isAdmin ? p.desc : p.query}</div>
                     </div>
                   </button>
                 );

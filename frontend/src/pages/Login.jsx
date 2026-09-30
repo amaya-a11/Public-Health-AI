@@ -1,12 +1,17 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Activity, ArrowRight, KeyRound, Lock, ShieldCheck, UserRound } from "lucide-react";
-import { loginUser } from "../services/api.js";
+import { ArrowRight, UserRound } from "lucide-react";
+import { loginUser, errorMessage, homePathFor } from "../services/api.js";
+import PasswordInput from "../components/PasswordInput.jsx";
+import AuthShell from "../components/AuthShell.jsx";
 
 export default function Login() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const params = new URLSearchParams(window.location.search);
+  const sessionExpired = params.get("expired") === "1";
+  const accountDeleted = params.get("deleted") === "1";
+  const [error, setError] = useState(sessionExpired ? "Your session has ended. Please log in again." : "");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -15,48 +20,29 @@ export default function Login() {
     setError("");
     setLoading(true);
     try {
-      await loginUser(identifier, password);
-      navigate("/app/assistant");
+      const data = await loginUser(identifier, password);
+      navigate(homePathFor(data?.user));
       window.location.reload();
     } catch (err) {
-      setError(err.response?.data?.detail || "Invalid login credentials.");
+      setError(errorMessage(err, "Invalid login credentials."));
     } finally {
       setLoading(false);
     }
   };
 
-  const prefill = (userType) => {
-    if (userType === "admin") {
-      setIdentifier("admin");
-      setPassword("admin123");
-    } else {
-      setIdentifier("user");
-      setPassword("user123");
-    }
-  };
-
   return (
-    <div className="auth-page">
-      <div className="auth-glow auth-glow-one" />
-      <div className="auth-glow auth-glow-two" />
-
-      <div className="card auth-card animate-fade-in">
-        <div className="auth-card-header">
-          <div className="auth-brand">
-            <div className="auth-brand-mark">
-              <Activity size={18} />
-            </div>
-            <span className="auth-brand-text">PUBLICHEALTH-AI</span>
-          </div>
-
-          <div className="auth-title-row">
-            <Lock size={17} className="auth-title-icon" />
-            <h2>Account Sign In</h2>
-          </div>
-
-          <p>PublicHealth-AI Multi-Agent RAG Platform</p>
+    <AuthShell>
+      <div className="auth-form-card animate-fade-in">
+        <div className="auth-form-head">
+          <h1>Welcome back</h1>
+          <p>Sign in to ask questions and see your history.</p>
         </div>
 
+        {accountDeleted && !error && (
+          <div className="profile-notice ok" style={{ marginBottom: "1rem" }}>
+            Your account and all of your questions have been deleted.
+          </div>
+        )}
         {error && <div className="auth-error-banner">{error}</div>}
 
         <form onSubmit={handleLogin} className="auth-form">
@@ -70,30 +56,26 @@ export default function Login() {
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="e.g. user or researcher@publichealth.ai"
+                placeholder="Your username or email"
+                autoComplete="username"
               />
             </div>
           </div>
 
           <div className="auth-field-group">
             <label htmlFor="login-password">Password</label>
-            <div className="auth-input-wrap">
-              <KeyRound size={17} className="auth-field-icon" />
-              <input
-                id="login-password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-              />
-            </div>
+            <PasswordInput
+              id="login-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
           </div>
 
           <button type="submit" className="btn btn-primary btn-lg auth-action" disabled={loading}>
             {loading ? (
               <>
-                <span className="spinner" /> Authenticating…
+                <span className="spinner" /> Signing in…
               </>
             ) : (
               <>
@@ -103,23 +85,10 @@ export default function Login() {
           </button>
         </form>
 
-        <div className="auth-divider">
-          <span>Quick Demo Login</span>
-        </div>
-
-        <div className="auth-demo-grid">
-          <button className="btn btn-secondary btn-sm auth-demo-btn" onClick={() => prefill("user")} type="button">
-            <UserRound size={14} /> Demo User
-          </button>
-          <button className="btn btn-secondary btn-sm auth-demo-btn" onClick={() => prefill("admin")} type="button">
-            <ShieldCheck size={14} /> Admin User
-          </button>
-        </div>
-
         <div className="auth-card-footer">
-          Don't have an account? <Link to="/register">Create account</Link>
+          New to PublicHealth-AI? <Link to="/register">Create a free account</Link>
         </div>
       </div>
-    </div>
+    </AuthShell>
   );
 }

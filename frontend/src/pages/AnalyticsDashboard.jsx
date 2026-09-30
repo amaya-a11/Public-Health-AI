@@ -1,143 +1,162 @@
-import React from "react";
-import { BarChart3, TrendingUp, PieChart, Activity, ShieldCheck, Zap, BookOpen, Layers } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { BarChart3, PieChart, RefreshCw, BookOpen, ShieldCheck, Timer, Coins } from "lucide-react";
+import { getAnalyticsSummary, errorMessage } from "../services/api.js";
+
+const COLORS = ["#2563eb", "#0d9488", "#8b5cf6", "#f59e0b", "#06b6d4", "#ef4444", "#10b981", "#64748b"];
+const OUTCOME_LABELS = {
+  answered: "Answered with citations",
+  blocked: "Blocked by Safety agent",
+  not_covered: "Not covered by the documents",
+  uncited: "Answer without citations",
+  unavailable: "AI service unavailable",
+};
+const pct = (x) => (x === null || x === undefined ? "–" : `${Math.round(x * 100)}%`);
+const ms = (x) => (x === null || x === undefined ? "–" : x >= 1000 ? `${(x / 1000).toFixed(1)} s` : `${x} ms`);
+
+function Kpi({ title, value, sub, color = "var(--text-main)" }) {
+  return (
+    <div className="card" style={{ background: "var(--bg-surface)" }}>
+      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 700 }}>{title}</div>
+      <div style={{ fontSize: "2rem", fontWeight: 800, color, marginTop: "0.2rem" }}>{value}</div>
+      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>{sub}</div>
+    </div>
+  );
+}
+
+function Bars({ Icon, title, items, note, labels = {} }) {
+  return (
+    <div className="card" style={{ background: "var(--bg-surface)" }}>
+      <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "0.3rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+        <Icon size={18} color="var(--accent)" /> {title}
+      </h3>
+      <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "1rem" }}>{note}</div>
+      {items.length === 0 ? (
+        <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>No data yet: ask questions in the AI Assistant.</div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+          {items.map((d, i) => (
+            <div key={d.label}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "0.25rem", gap: "0.5rem" }}>
+                <span style={{ fontWeight: 600 }}>{labels[d.label] || d.label}</span>
+                <span style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{d.count} ({pct(d.share)})</span>
+              </div>
+              <div style={{ width: "100%", height: "8px", background: "var(--bg-app)", borderRadius: "4px", overflow: "hidden" }}>
+                <div style={{ width: `${d.share * 100}%`, height: "100%", background: COLORS[i % COLORS.length] }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function AnalyticsDashboard() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setData(await getAnalyticsSummary());
+    } catch (err) {
+      setError(errorMessage(err, "Could not load analytics."));
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+  }, []);
+
+  const maxDay = Math.max(1, ...(data?.daily || []).map((d) => d.count));
+
   return (
     <div style={{ maxWidth: "1250px", margin: "0 auto" }}>
-      {/* Header */}
-      <div style={{ marginBottom: "1.5rem" }}>
-        <div className="badge badge-primary" style={{ marginBottom: "0.5rem" }}>
-          <BarChart3 size={14} style={{ marginRight: "0.3rem" }} /> Information Retrieval & Web Analytics (IT 3041)
-        </div>
-        <h1 style={{ fontSize: "1.8rem", fontWeight: 800 }}>Web Analytics & System Performance</h1>
-        <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-          Quantitative metrics for user queries, retrieval accuracy, intent classification distributions, and guardrail refusals.
-        </p>
-      </div>
-
-      {/* Primary KPI Cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1.25rem", marginBottom: "1.5rem" }}>
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 700 }}>TOTAL QUERIES PROCESSED</div>
-          <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--text-main)", marginTop: "0.2rem" }}>1,428</div>
-          <div style={{ fontSize: "0.75rem", color: "var(--secondary-glow)", marginTop: "0.3rem" }}>↑ +14% this week</div>
-        </div>
-
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 700 }}>RETRIEVAL SUCCESS RATE</div>
-          <div style={{ fontSize: "2rem", fontWeight: 800, color: "#34d399", marginTop: "0.2rem" }}>94.2%</div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>Verified context matched</div>
-        </div>
-
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 700 }}>SAFETY REFUSAL RATE</div>
-          <div style={{ fontSize: "2rem", fontWeight: 800, color: "#fbbf24", marginTop: "0.2rem" }}>8.1%</div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>High-risk queries blocked</div>
-        </div>
-
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 700 }}>AVG RESPONSE LATENCY</div>
-          <div style={{ fontSize: "2rem", fontWeight: 800, color: "#60a5fa", marginTop: "0.2rem" }}>340 ms</div>
-          <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>Sub-second agent flow</div>
-        </div>
-      </div>
-
-      {/* Visual Analytics Charts Grid */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem", marginBottom: "1.5rem" }}>
-        {/* Chart 1: Queries by Disease Topic */}
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "1.25rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <BarChart3 size={18} color="var(--accent)" /> Queries by Disease Topic
-          </h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-            {[
-              { topic: "Dengue Fever", count: 580, pct: 41, color: "#2563eb" },
-              { topic: "Malaria", count: 390, pct: 27, color: "#0d9488" },
-              { topic: "Tuberculosis", count: 210, pct: 15, color: "#8b5cf6" },
-              { topic: "Influenza", count: 140, pct: 10, color: "#f59e0b" },
-              { topic: "COVID-19", count: 108, pct: 7, color: "#06b6d4" },
-            ].map((d, i) => (
-              <div key={i}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "0.25rem" }}>
-                  <span style={{ fontWeight: 600 }}>{d.topic}</span>
-                  <span style={{ color: "var(--text-muted)" }}>{d.count} ({d.pct}%)</span>
-                </div>
-                <div style={{ width: "100%", height: "8px", background: "var(--bg-app)", borderRadius: "4px", overflow: "hidden" }}>
-                  <div style={{ width: `${d.pct}%`, height: "100%", background: d.color }} />
-                </div>
-              </div>
-            ))}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "1rem", marginBottom: "1.5rem" }}>
+        <div>
+          <div className="badge badge-primary" style={{ marginBottom: "0.5rem" }}>
+            <BarChart3 size={14} style={{ marginRight: "0.3rem" }} /> Information Retrieval & Web Analytics (IT 3041)
           </div>
+          <h1 style={{ fontSize: "1.8rem", fontWeight: 800 }}>Usage Analytics</h1>
+          <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
+            Live figures from every question asked in the app (stored history, all users). Only counts are shown: questions are encrypted and never read here.
+          </p>
         </div>
-
-        {/* Chart 2: Intent Classification Breakdown */}
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "1.25rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <PieChart size={18} color="var(--secondary)" /> Intent Classification Distribution
-          </h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-            {[
-              { intent: "SYMPTOMS", pct: 45, color: "#3b82f6" },
-              { intent: "PREVENTION", pct: 28, color: "#10b981" },
-              { intent: "TRANSMISSION", pct: 15, color: "#06b6d4" },
-              { intent: "WARNING_SIGNS", pct: 8, color: "#f59e0b" },
-              { intent: "UNSUPPORTED_MEDICAL", pct: 4, color: "#ef4444" },
-            ].map((item, idx) => (
-              <div key={idx}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "0.25rem" }}>
-                  <span style={{ fontWeight: 600 }}>{item.intent}</span>
-                  <span style={{ color: "var(--text-muted)" }}>{item.pct}%</span>
-                </div>
-                <div style={{ width: "100%", height: "8px", background: "var(--bg-app)", borderRadius: "4px", overflow: "hidden" }}>
-                  <div style={{ width: `${item.pct}%`, height: "100%", background: item.color }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <button className="btn btn-secondary btn-sm" onClick={load} disabled={loading}>
+          <RefreshCw size={14} /> Refresh
+        </button>
       </div>
 
-      {/* Chart 3 & 4 Grid */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem" }}>
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "1rem" }}>Risk Classification Ratio</h3>
-          <div style={{ display: "flex", alignItems: "center", gap: "2rem", paddingTop: "0.5rem" }}>
-            <div style={{ width: "110px", height: "110px", borderRadius: "50%", background: "conic-gradient(#10b981 0% 88%, #ef4444 88% 100%)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <div style={{ width: "70px", height: "70px", borderRadius: "50%", background: "var(--bg-surface)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: "0.85rem" }}>
-                88% Low
+      {error && <div className="card" style={{ background: "rgba(239, 68, 68, 0.1)", color: "var(--text-danger)", marginBottom: "1.5rem" }}>{error}</div>}
+      {loading && !data && <div style={{ color: "var(--text-muted)" }}>Loading...</div>}
+
+      {data && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "1.25rem", marginBottom: "1.5rem" }}>
+            <Kpi title="QUESTIONS ASKED" value={data.total_questions.toLocaleString()}
+              sub={data.first_question_at ? `Since ${new Date(data.first_question_at).toLocaleDateString()}` : "No questions yet"} />
+            <Kpi title="ANSWERED WITH CITATIONS" value={pct(data.answered_rate)} color="#34d399"
+              sub={`${data.outcomes.find((o) => o.label === "answered")?.count || 0} answers backed by sources`} />
+            <Kpi title="BLOCKED BY SAFETY AGENT" value={data.blocked} color="#fbbf24"
+              sub={`Personal dosing / diagnosis requests · PII redacted in ${data.pii_redacted}`} />
+            <Kpi title="RESPONSE TIME (MEDIAN)" value={ms(data.latency.median_ms)} color="#60a5fa"
+              sub={data.latency.records ? `95th percentile ${ms(data.latency.p95_ms)} · ${data.latency.records} timed questions` : "Timed from new questions onwards"} />
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "1.5rem", marginBottom: "1.5rem" }}>
+            <Bars Icon={ShieldCheck} title="How questions ended" items={data.outcomes} labels={OUTCOME_LABELS}
+              note="Outcome decided by the agents: answered, blocked, or 'not covered' instead of guessing" />
+            <Bars Icon={BarChart3} title="Questions by disease" items={data.by_disease}
+              note="First disease found by the Router agent's NER" />
+            <Bars Icon={PieChart} title="Questions by intent" items={data.by_intent.items}
+              note={`Router agent's intent classification · based on ${data.by_intent.records} recent questions (older records did not store intent)`} />
+            <Bars Icon={BookOpen} title="Most cited documents" items={data.top_documents}
+              note={`${data.by_source.citations} citations in total · sources: ${data.by_source.items.map((s) => `${s.label} ${pct(s.share)}`).join(", ") || "–"}`} />
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))", gap: "1.5rem" }}>
+            <div className="card" style={{ background: "var(--bg-surface)" }}>
+              <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "1rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Timer size={18} color="var(--accent)" /> Questions per day (last {data.daily.length} days)
+              </h3>
+              <div style={{ display: "flex", alignItems: "flex-end", gap: "4px", height: "120px" }}>
+                {data.daily.map((d) => (
+                  <div key={d.date} title={`${d.date}: ${d.count}`} style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end", height: "100%" }}>
+                    <div style={{ height: `${(d.count / maxDay) * 100}%`, minHeight: d.count ? "3px" : 0, background: "linear-gradient(180deg, #2563eb, #0d9488)", borderRadius: "3px 3px 0 0" }} />
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>
+                <span>{data.daily[0]?.date}</span>
+                <span>{data.daily[data.daily.length - 1]?.date}</span>
               </div>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", fontSize: "0.85rem" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <span style={{ width: "12px", height: "12px", borderRadius: "3px", background: "#10b981" }} />
-                <span>LOW Risk Queries (88%)</span>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <span style={{ width: "12px", height: "12px", borderRadius: "3px", background: "#ef4444" }} />
-                <span>HIGH Risk / Refused (12%)</span>
+
+            <div className="card" style={{ background: "var(--bg-surface)" }}>
+              <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "1rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Coins size={18} color="var(--accent)" /> Knowledge base & AI usage
+              </h3>
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem", fontSize: "0.88rem" }}>
+                {[
+                  ["Documents indexed", data.knowledge_base.documents ?? "–"],
+                  ["Searchable passages", data.knowledge_base.chunks?.toLocaleString() ?? "–"],
+                  ["Answers revised by the Evaluator agent", data.revisions],
+                  ["Gemini tokens used (measured)", data.llm.records ? `${(data.llm.input_tokens + data.llm.output_tokens).toLocaleString()} over ${data.llm.records} answers` : "Recorded from new questions onwards"],
+                  ["AI cost of these answers (paid-tier prices)", data.llm.records ? `LKR ${data.llm.cost_lkr} (US$${data.llm.cost_usd})` : "–"],
+                ].map(([k, v]) => (
+                  <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: "1rem" }}>
+                    <span style={{ color: "var(--text-muted)" }}>{k}</span>
+                    <strong style={{ textAlign: "right" }}>{v}</strong>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
-        </div>
-
-        <div className="card" style={{ background: "var(--bg-surface)" }}>
-          <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "1rem" }}>Top Knowledge Base Sources</h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", fontSize: "0.88rem" }}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span>World Health Organization (WHO)</span>
-              <strong>64% of citations</strong>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span>Centers for Disease Control (CDC)</span>
-              <strong>28% of citations</strong>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span>Ministry of Health Guidelines</span>
-              <strong>8% of citations</strong>
-            </div>
-          </div>
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }

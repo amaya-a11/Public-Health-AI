@@ -97,6 +97,14 @@ class FallbackVectorCollection:
     def count(self) -> int:
         return len(self.data)
 
+    def update(self, ids: List[str], metadatas: List[Dict[str, Any]]):
+        """Replace the metadata of existing items (same signature as chromadb Collection.update)."""
+        new_meta = dict(zip(ids, metadatas))
+        for item in self.data:
+            if item["id"] in new_meta:
+                item["metadata"] = new_meta[item["id"]]
+        self._save()
+
     def delete(self, ids: Optional[List[str]] = None, where: Optional[Dict[str, Any]] = None):
         if ids:
             id_set = set(ids)

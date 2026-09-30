@@ -31,6 +31,11 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing %s services (env=%s)...", settings.app_name, settings.app_env)
+    if settings.jwt_secret_key.startswith("change-me") or len(settings.jwt_secret_key) < 32:
+        if settings.app_env.lower() == "production":
+            raise RuntimeError("JWT_SECRET_KEY is the placeholder or too short; refusing to start in production.")
+        logger.warning("SECURITY: JWT_SECRET_KEY is the placeholder or too short. Anyone could forge logins. "
+                       "Set a long random value in .env.")
     await connect_to_mongo()
     yield
     logger.info("Closing database connections...")
@@ -46,6 +51,16 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    """Basic browser-side protections on every response."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
+
 
 # Configure CORS Middleware
 app.add_middleware(

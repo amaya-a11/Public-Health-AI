@@ -15,29 +15,36 @@ import {
   ShieldAlert,
   ChevronLeft,
   ChevronRight,
+  Tags,
 } from "lucide-react";
-import { getCurrentUser } from "../services/api.js";
+import { getCurrentUser, isAdminUser } from "../services/api.js";
 
 export default function Sidebar({ collapsed, onToggleCollapse }) {
   const user = getCurrentUser();
-  const isAdmin = user?.role === "admin" || user?.username === "admin";
+  const isAdmin = isAdminUser(user);
 
-  const navItems = [
-    { label: "Dashboard", path: "/app/overview", icon: LayoutDashboard },
-    { label: "AI Assistant", path: "/app/assistant", icon: Bot },
-    { label: "Evidence Explorer", path: "/app/evidence", icon: Search },
-    { label: "Knowledge Base", path: "/app/knowledge", icon: BookOpen },
-    { label: "Search History", path: "/app/history", icon: History },
-    { label: "Saved Answers", path: "/app/saved", icon: Bookmark },
-    { label: "Analytics", path: "/app/analytics", icon: BarChart3 },
-    { label: "Responsible AI", path: "/app/responsible-ai", icon: ShieldCheck },
-    { label: "Safety Testing", path: "/app/safety-test", icon: TestTube2 },
-    { label: "System Status", path: "/app/status", icon: Activity },
-  ];
-
-  if (isAdmin) {
-    navItems.push({ label: "Admin Panel", path: "/app/admin", icon: ShieldAlert });
-  }
+  // Normal users see only their own tools; system pages are for admins (the API enforces the same split)
+  const navItems = isAdmin
+    ? [
+        { label: "Dashboard", path: "/app/overview", icon: LayoutDashboard },
+        { label: "AI Assistant", path: "/app/assistant", icon: Bot },
+        { label: "Evidence Explorer", path: "/app/evidence", icon: Search },
+        { label: "Knowledge Base", path: "/app/knowledge", icon: BookOpen },
+        { label: "Search History", path: "/app/history", icon: History },
+        { label: "Saved Answers", path: "/app/saved", icon: Bookmark },
+        { label: "Analytics", path: "/app/analytics", icon: BarChart3 },
+        { label: "Responsible AI", path: "/app/responsible-ai", icon: ShieldCheck },
+        { label: "Safety Testing", path: "/app/safety-test", icon: TestTube2 },
+        { label: "System Status", path: "/app/status", icon: Activity },
+        { label: "Plans & Deployment", path: "/app/plans", icon: Tags },
+        { label: "Admin Panel", path: "/app/admin", icon: ShieldAlert },
+      ]
+    : [
+        { label: "AI Assistant", path: "/app/assistant", icon: Bot },
+        { label: "My History", path: "/app/history", icon: History },
+        { label: "Saved Answers", path: "/app/saved", icon: Bookmark },
+        { label: "Plans & Pricing", path: "/app/plans", icon: Tags },
+      ];
 
   return (
     <aside
@@ -62,7 +69,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }) {
             <div style={{ width: "30px", height: "30px", borderRadius: "8px", background: "linear-gradient(135deg, #2563eb, #0d9488)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}>
               <Activity size={18} />
             </div>
-            <span style={{ fontWeight: 800, fontSize: "1.05rem", background: "linear-gradient(135deg, #60a5fa, #34d399)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
+            <span style={{ fontWeight: 800, fontSize: "1.05rem", background: "linear-gradient(135deg, #3b82f6, #10b981)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
               PUBLICHEALTH
             </span>
           </div>
@@ -98,8 +105,8 @@ export default function Sidebar({ collapsed, onToggleCollapse }) {
                 borderRadius: "var(--radius-sm)",
                 fontSize: "0.88rem",
                 fontWeight: isActive ? 700 : 500,
-                color: isActive ? "#60a5fa" : "var(--text-muted)",
-                background: isActive ? "rgba(59, 130, 246, 0.12)" : "transparent",
+                color: isActive ? "var(--text-primary)" : "var(--text-muted)",
+                background: isActive ? "var(--nav-active-bg)" : "transparent",
                 border: isActive ? "1px solid rgba(59, 130, 246, 0.3)" : "1px solid transparent",
                 textDecoration: "none",
                 transition: "all 0.15s ease",
