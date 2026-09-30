@@ -1,0 +1,9 @@
+{
+  "set": "nlp_test_set",
+  "method": "rules only",
+  "questions": 50,
+  "intent_accuracy": 0.96,
+  "entity_precision": 1.0,
+  "entity_recall": 1.0,
+  "entity_f1": 1.0
+}
