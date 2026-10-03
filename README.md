@@ -200,15 +200,7 @@ Planned demo queries (Phases 13–14):
 
 ---
 
-## 15. Team members
 
-| Member | Role (suggested) |
-|--------|------------------|
-| *Member 1* | Backend / Agents / IR |
-| *Member 2* | NLP / Responsible AI / Docs |
-| *Member 3* | Frontend / Auth / Demo flow |
-
-*Replace with your group’s real names before submission.*
 
 ---
 
